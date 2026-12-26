@@ -15,17 +15,33 @@ mkdir -p "$LEAN_PATH"
 )
 
 esbmc --version
-check() {
-  local name=$1 input=$2 log="build/proofs/$1.log"
+run_esbmc() {
+  local name=$1 input=$2
   shift 2
   echo "Checking $name"
-  if ! timeout 180s esbmc "$input" -I src --std c++20 --no-abstracted-cpp-includes --bitwuzla \
-         --floatbv --overflow-check --unwind 10 --quiet "$@" >"$log" 2>&1 ||
-     ! grep -q '^VERIFICATION SUCCESSFUL' "$log" || ! grep -q 'PASSED.*main\.assertion' "$log"; then
+  timeout 180s esbmc "$input" "$@" -I src --std c++20 --no-abstracted-cpp-includes --bitwuzla \
+    --floatbv --overflow-check --unwind 10 --quiet >"build/proofs/$name.log" 2>&1
+}
+
+# ESBMC labels automatic alignment checks as main.assertion too. Match a literal message in the harness.
+has_claim() {
+  sed -nE 's/^ +PASSED +\[main\.assertion\.[0-9]+\] +line +[0-9]+ +(.+)$/"\1"/p' "$2" | grep -qFf - "$1"
+}
+
+check() {
+  local log="build/proofs/$1.log"
+  if ! run_esbmc "$@" || ! grep -q '^VERIFICATION SUCCESSFUL' "$log" || ! has_claim "$2" "$log"; then
     cat "$log" >&2
     return 1
   fi
 }
+
+empty=tests/simulation/no_claim.cpp
+log=build/proofs/no-claim.log
+if ! run_esbmc no-claim "$empty" || ! grep -q '^VERIFICATION SUCCESSFUL' "$log" || has_claim "$empty" "$log"; then
+  cat "$log" >&2
+  exit 1
+fi
 
 check actions tests/agents/actions_proof.cpp
 for agents in 1 3 4 8; do
