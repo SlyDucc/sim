@@ -1,6 +1,7 @@
 #include "agents/effects.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 
 namespace {
@@ -152,6 +153,32 @@ bool healing_and_death() {
          dying.health[0] == 0.f;
 }
 
+bool comfort_threshold() {
+  Fixture f;
+  f.add(1, 2, 1, 100.f, 90.f);
+  f.body_temp[0] = 17.f;
+  f.temp[kGrid.index(1, 2, 1)] = sim::to_bf16(-63.f);
+  f.add(2, 2, 1, 100.f, 90.f);
+  f.temp[kGrid.index(2, 2, 1)] = sim::to_bf16(-100.f);
+  f.settle();
+  if (f.body_temp[0] != 5.f || f.health[0] != 90.5f) return false;
+
+  const float cold_health = f.health[1];
+  f.temp[kGrid.index(2, 2, 1)] = sim::to_bf16(22.f);
+  f.settle();
+  return f.body_temp[1] == std::nextafter(5.f, 0.f) && f.health[1] == cold_health;
+}
+
+bool lethal_thermal_damage() {
+  Fixture f;
+  f.add(1, 2, 1, 100.f, std::nextafter(9.2f, 10.f));
+  f.body_temp[0] = 66.f;
+  f.temp[kGrid.index(1, 2, 1)] = sim::to_bf16(66.f);
+  f.material[kGrid.index(2, 2, 1)] = kSteam;
+  f.settle();
+  return f.body_temp[0] == 66.f && f.health[0] == 0.f && !f.alive[0];
+}
+
 bool rounding(bool contract) {
   Fixture f;
   f.scene.chem.contract = contract;
@@ -163,11 +190,9 @@ bool rounding(bool contract) {
   f.body_temp[1] = -53.75f;
   f.temp[kGrid.index(1, 2, 2)] = sim::to_bf16(-145.f);
   f.burn[kGrid.index(1, 2, 2)] = 1;
-  // JAX 0.12.1 CPU settle_step, with and without jit.
   f.settle();
-  return f.alive[0] && f.alive[1] && sim::float_bits(f.body_temp[0]) == (contract ? 0x429be667U : 0x429be666U) &&
-         sim::float_bits(f.health[0]) == (contract ? 0x4292d1ebU : 0x4292d1ecU) &&
-         sim::float_bits(f.health[1]) == (contract ? 0x424c0cccU : 0x424c0ccdU);
+  return f.alive[0] && f.alive[1] && sim::float_bits(f.body_temp[0]) == 0x429be666U &&
+         sim::float_bits(f.health[0]) == 0x4292d1ecU && sim::float_bits(f.health[1]) == 0x424c0ccdU;
 }
 
 }  // namespace
@@ -184,7 +209,9 @@ int main() {
   check(contact(), "contact");
   check(breathing(), "breathing");
   check(healing_and_death(), "healing and death");
-  check(rounding(true), "fused rounding");
-  check(rounding(false), "separate rounding");
+  check(comfort_threshold(), "healing at and just below the comfort threshold");
+  check(lethal_thermal_damage(), "lethal thermal and contact damage");
+  check(rounding(true), "thermal rounding with chemistry contraction");
+  check(rounding(false), "thermal rounding without chemistry contraction");
   return failures;
 }

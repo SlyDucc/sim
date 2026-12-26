@@ -56,9 +56,10 @@ SIM_HD inline void apply(const Scene& scene, int agent, const AgentScratch& scra
                          scene.tables.submerges[chem.id(cells.material[site + scene.grid.nz])];
   b.oxygen[agent] = clip(b.oxygen[agent] + (submerged ? -cfg.oxygen_use : cfg.oxygen_recovery), 1.f);
 
-  const float temp = chem.multiply_add(0.85f, b.body_temp[agent], 0.15f * from_bf16(cells.temp[site]));
+  // Round each product before adding. Fusion can change healing or survival at a threshold.
+  const float temp = 0.85f * b.body_temp[agent] + 0.15f * from_bf16(cells.temp[site]);
   const float excess = maximum(maximum(cfg.temp_comfort_lo - temp, temp - cfg.temp_comfort_hi), 0.f);
-  float harm = chem.multiply_add(cfg.temp_harm_rate, excess, contact);
+  float harm = cfg.temp_harm_rate * excess + contact;
   if (submerged && b.oxygen[agent] <= 0.f) harm += cfg.drown_damage;
   if (b.energy[agent] <= 0.f) harm += cfg.starve_damage;
   const float heal = harm == 0.f && b.energy[agent] > 0.5f * cfg.max_energy ? cfg.heal_rate : 0.f;

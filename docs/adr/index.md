@@ -19,3 +19,4 @@ Each ADR records one major technical choice, its context, and its trade-offs.
 | `0002` | Source layout and code style | Accepted | [Source layout and code style](0002-source-layout-and-code-style.md) |
 | `0003` | Native material physics | Accepted | [Native material physics](0003-native-material-physics.md) |
 | `0004` | Physics verification | Accepted | [Verification tools](0004-physics-verification.md) |
+| `0005` | Body temperature and damage | Accepted | [Body temperature and damage](0005-body-temperature-rounding.md) |

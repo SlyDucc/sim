@@ -60,3 +60,5 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Recorded the [bfloat16 rounding limits](reference/physics-verification.md#storage-precision) and device checks.
 - Documented the [pressure comparison](reference/performance-and-benchmarking.md#pressure-accuracy).
 - Explained how [agent commands](reference/agent-interface.md#step) affect gas pressure and motion.
+- Recorded [ADR 0005](adr/0005-body-temperature-rounding.md) and the
+  [body rounding rules](reference/determinism-and-parity.md#agent-precision).
