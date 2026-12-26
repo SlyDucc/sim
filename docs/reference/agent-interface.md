@@ -141,7 +141,13 @@ The world key splits into the next key, the action key, and the physics key.
 Sim uses the action key to order conflicts. Each world resolves its own conflicts.
 
 Sim copies the input frame into the output buffers and applies each command once.
-It runs the requested number of ticks, then updates burial, damage, oxygen, energy, and health.
+With fluid flow, Sim compares each site before and after all commands.
+A change of material clears motion on the faces of that site.
+A change of material or gas density updates pressure at the site and in the fluid under it.
+For example, two pushes can replace cool air with warm air at the same site.
+Faces keep their motion when the materials on both sides stay the same.
+
+Sim runs the requested number of ticks, then updates burial, damage, oxygen, energy, and health.
 Zero ticks still give one action and body update. The caller swaps the frames for the next step.
 The optional `StepOptions` sets the pass schedule clock and residue.
 See [worlds and schedules](material-physics.md) for pass rates.
