@@ -1,9 +1,13 @@
 #include "movement/movement.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <vector>
+
+#include "simulation/advance.h"
 
 namespace {
 
@@ -17,6 +21,39 @@ struct Serial {
 };
 
 enum Material : uint8_t { kAir, kWall, kWater, kSand, kGlass, kRock };
+
+bool check_full_catalog(sim::Pass pass) {
+  constexpr int kKinds = 256;
+  constexpr uint8_t kLight = 254, kHeavy = 255;
+  std::array<int8_t, kKinds> state{};
+  std::array<float, kKinds> density{}, spread{}, heat{};
+  state.fill(sim::kSolid);
+  state[kAir] = sim::kGas;
+  state[kLight] = state[kHeavy] = sim::kLiquid;
+  density.fill(1.f);
+  density[kLight] = 2.f;
+  density[kHeavy] = 3.f;
+  spread[kHeavy] = 1.f;
+  pass.chem.kinds = kKinds;
+  pass.chem.state = state.data();
+  pass.chem.density = density.data();
+  pass.chem.spread_chance = spread.data();
+  pass.chem.heat_capacity = density.data();
+  pass.chem.diffusivity = heat.data();
+  const auto g = pass.grid;
+  std::vector<std::byte> work(sim::workspace_bytes(g, kKinds, false));
+  pass.coefficients = sim::detail::prepare(Serial{}, {g, pass.cells, pass.chem}, work.data());
+  auto* material = pass.cells.material;
+  for (const uint8_t neighbor : std::array<uint8_t, 2>{kAir, kLight}) {
+    std::fill_n(material, g.n, kWall);
+    material[g.index(2, 2, 2)] = kHeavy;
+    material[g.index(3, 2, 2)] = neighbor;
+    material[g.index(3, 1, 2)] = kAir;
+    sim::move(Serial{}, pass);
+    if (material[g.index(3, 2, 2)] != kHeavy || material[g.index(2, 2, 2)] != neighbor) return false;
+  }
+  return true;
+}
 
 }  // namespace
 
@@ -51,6 +88,10 @@ int main() {
   const sim::Key key{0, 44};
   const sim::Phase phase{key, {sim::split(key, 0), sim::split(key, 1)}, 0, true};
   const sim::Pass pass{grid, cells, chemistry, {scratch.data(), kSize * sizeof(float)}, &phase, {rank}};
+  if (!check_full_catalog(pass)) {
+    std::cerr << "The densest liquid did not move toward the drop in a 256-material catalog\n";
+    return 1;
+  }
   for (const bool powders : {false, true}) {
     material.fill(kWall);
     for (int z : {2, 4}) {
