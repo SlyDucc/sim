@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "movement/exchange.h"
 #include "simulation/physics.h"
 #include "simulation/random.h"
 
@@ -184,12 +185,6 @@ SIM_HD inline void sideways(Corner* corners, bool gases, bool ok_x, bool ok_z) {
       if (a.free() && b.free() && (a.leaves(b, axis + 1, gases) || b.leaves(a, axis + 1, gases))) a.take(b);
     }
   }
-}
-
-SIM_HD inline void exchange(Cells cells, int a, int b) {
-  const auto tmp = cells.load(a);
-  cells.store(a, cells.load(b));
-  cells.store(b, tmp);
 }
 
 struct Block {

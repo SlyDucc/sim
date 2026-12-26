@@ -196,6 +196,41 @@ void test_zero_ticks(bool flow) {
         "wrong inventory or signal row");
 }
 
+void test_push(bool flow) {
+  sim::Environment env{sim::make_grid(6, 6, 6, 2), 2};
+  env.flow = flow;
+  Fixture f(env);
+  const int target = env.grid.index(2, 1, 1);
+  const int beyond = env.grid.index(3, 1, 1);
+  const auto wood = sim::material_id("wood");
+  const auto air = sim::material_id("air");
+  for (int w = 0; w < env.grid.worlds; ++w) {
+    const auto c = f.in.cells.world(env.grid, w);
+    c.store(target, {wood, sim::to_bf16(360), 5, 7, 21, 19});
+    c.store(beyond, {air, sim::to_bf16(12), -3, 0, 47, 0});
+    c.dig_progress[target] = 2;
+    c.dig_progress[beyond] = 1;
+    c.light[target] = sim::to_bf16(1);
+    f.interaction[static_cast<size_t>(w) * env.agents] = static_cast<uint8_t>(sim::Interaction::Push);
+  }
+  f.in.cells.material[env.grid.n + beyond] = sim::material_id("rock");
+  f.run(0);
+
+  const auto c = f.out.cells;
+  check(c.material[beyond] == wood && c.temp[beyond] == sim::to_bf16(360) && c.charge[beyond] == 5 &&
+            c.burn[beyond] == 7 && c.age[beyond] == 21 && c.moisture[beyond] == 19,
+        "push lost part of the wood parcel");
+  check(c.material[target] == air && c.temp[target] == sim::to_bf16(12) && c.charge[target] == -3 &&
+            c.burn[target] == 0 && c.age[target] == 47 && c.moisture[target] == 0,
+        "push lost the displaced air parcel");
+  check(!c.dig_progress[target] && !c.dig_progress[beyond] && c.light[target] == sim::to_bf16(1) && !c.light[beyond],
+        "push moved a site field");
+  const auto blocked = c.world(env.grid, 1);
+  check(blocked.material[target] == wood && blocked.dig_progress[target] == 2 &&
+            blocked.material[beyond] == sim::material_id("rock") && blocked.dig_progress[beyond] == 1,
+        "blocked push changed a cell");
+}
+
 void test_rejections() {
   sim::Environment env{sim::make_grid(4, 4, 4), 1};
   Fixture f(env);
@@ -259,6 +294,7 @@ int main() {
     for (const bool flow : {false, true}) {
       test_resets(flow);
       test_zero_ticks(flow);
+      test_push(flow);
       for (const int channels : {0, 1, 3}) test_transitions(channels, flow);
     }
   } catch (const std::exception& error) {

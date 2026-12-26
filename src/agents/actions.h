@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agents/scene.h"
+#include "movement/exchange.h"
 #include "simulation/random.h"
 
 namespace sim::agents {
@@ -215,8 +216,8 @@ SIM_HD inline Outcome interact(const Scene& s, int i, Interaction action, Point 
     if (!beyond.inside(s.grid) || occupied(s, beyond, i)) return {};
     const int dest = beyond.index(s.grid);
     if (!s.chem.empty[s.chem.id(c.material[dest])]) return {};
-    c.store(dest, c.load(site));
-    clear_target(c, site, air);
+    movement::exchange(c, site, dest);
+    c.dig_progress[site] = c.dig_progress[dest] = 0;
     return {.cost = cfg.action_cost};
   }
   return {};
