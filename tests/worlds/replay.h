@@ -195,8 +195,9 @@ void check_reserved_flow(Run run) {
   const int ring = g.index(3, 4, 3), across = g.index(4, 4, 3);
   const int sites[] = {drop, sand, gas, ring};
   const int partners[] = {drop + g.nz, sand + g.nz, gas + 1, across};
-  std::vector<uint8_t> reserved(g.worlds * g.n);
-  std::fill_n(worlds.cells().material, g.worlds * g.n, sim::material_id("bedrock"));
+  const auto count = static_cast<size_t>(g.n) * g.worlds;
+  std::vector<uint8_t> reserved(count);
+  std::fill_n(worlds.cells().material, count, sim::material_id("bedrock"));
   for (int w = 0; w < g.worlds; ++w) {
     // This key selects the gas pair for diffusion at tick four. The rate skips Flow at tick five.
     worlds.keys()[w] = {0, 53488};
