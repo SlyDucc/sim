@@ -120,6 +120,55 @@ theorem count_conserved (steps : List (Step n Parcel)) (w : World n Parcel) (tes
     (parcels (run steps w)).countP test = (parcels w).countP test :=
   (run_conserves steps w).countP_eq test
 
+structure Ownership (source : Fin n → Fin n) where
+  writes : Fin n → Fin n → Prop
+  assigned : ∀ j, source j ≠ j → ∃ i, writes i j
+  unique : ∀ {i j k}, writes i k → writes j k → i = j
+  reads : ∀ {i j}, writes i j → writes i (source j)
+
+namespace Ownership
+
+variable {source : Fin n → Fin n} (owners : Ownership source) (step : World n Parcel → Fin n → World n Parcel)
+
+open Classical in
+def Performs : Prop :=
+  ∀ w i j, step w i j = if owners.writes i j then w (source j) else w j
+
+open Classical in
+private theorem partial_result (rule : owners.Performs step) (order : List (Fin n)) (once : order.Nodup)
+    (w : World n Parcel) (j : Fin n) :
+    order.foldl step w j = if ∃ i ∈ order, owners.writes i j then w (source j) else w j := by
+  induction order generalizing w with
+  | nil => simp
+  | cons a rest ih =>
+    obtain ⟨absent, unique⟩ := List.nodup_cons.mp once
+    rw [List.foldl_cons, ih unique, rule, rule]
+    by_cases later : ∃ i ∈ rest, owners.writes i j
+    · obtain ⟨i, mem, writer⟩ := later
+      have skipped : ¬owners.writes a (source j) := by
+        intro other
+        exact absent ((owners.unique (owners.reads writer) other) ▸ mem)
+      rw [ite_eq_left ⟨i, mem, writer⟩, ite_eq_right skipped, ite_eq_left ⟨i, List.mem_cons_of_mem _ mem, writer⟩]
+    · have head : (∃ i ∈ a :: rest, owners.writes i j) ↔ owners.writes a j := by
+        constructor
+        · rintro ⟨i, mem, writer⟩
+          rcases List.mem_cons.mp mem with rfl | tail
+          · exact writer
+          · exact False.elim (later ⟨i, tail, writer⟩)
+        · exact fun writer => ⟨a, List.mem_cons_self .., writer⟩
+      simp only [later, ite_false, head]
+
+theorem result (rule : owners.Performs step) (order : List (Fin n)) (all : order.Perm (List.finRange n))
+    (w : World n Parcel) : order.foldl step w = w ∘ source := by
+  funext j
+  rw [owners.partial_result step rule order (all.nodup_iff.mpr (List.nodup_finRange _))]
+  by_cases still : source j = j
+  · simp [still]
+  · obtain ⟨i, writer⟩ := owners.assigned j still
+    exact ite_eq_left ⟨i, all.mem_iff.mpr (List.mem_finRange i), writer⟩
+
+end Ownership
+
 variable {W : Type}
 
 def batch (steps : List (W → Step n Parcel)) (worlds : W → World n Parcel) : W → World n Parcel :=
