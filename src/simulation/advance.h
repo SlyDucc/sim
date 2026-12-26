@@ -93,6 +93,14 @@ SIM_HD inline void prepare_draws(Phase& phase, Operation op) {
   }
 }
 
+inline bool skip_scheduled_pass(int residue, int step, int rate) {
+  if (residue < 0) return false;
+  // Worlds with the same initial residue can cross the signed clock limit on different steps.
+  constexpr int64_t kPeriod = uint64_t{1} << 32U;
+  const int64_t tick = static_cast<int64_t>(residue) + step;
+  return tick % rate != 0 && (step == 0 || (tick - kPeriod) % rate != 0);
+}
+
 template <class Exec>
 void advance(const Exec& exec, Batch batch, Schedule plan, Workspace ws, Coefficients coefficients) {
   const auto g = batch.grid;
@@ -117,8 +125,7 @@ void advance(const Exec& exec, Batch batch, Schedule plan, Workspace ws, Coeffic
       const auto start = batch.rate_tick ? batch.rate_tick[w] : batch.tick[w];
       const int sched = static_cast<int32_t>(static_cast<uint32_t>(start) + step);
       const int rate = batch.dynamic_rates ? batch.dynamic_rates[w * plan.count + idx] : plan.rates[idx];
-      const bool fixed = !batch.dynamic_rates && plan.residue >= 0;
-      phase.active = rate == 1 || (rate > 0 && (fixed || sched % rate == 0));
+      phase.active = rate == 1 || (rate > 0 && sched % rate == 0);
       if (!phase.active) return;
       // A scheduled pass receives the phase of its own clock. Its random stream always follows the world tick.
       const int quotient = sched / rate - static_cast<int>(sched % rate < 0);
@@ -135,10 +142,7 @@ void advance(const Exec& exec, Batch batch, Schedule plan, Workspace ws, Coeffic
     const uint8_t* previous = ws.original;
     Pass p{g, c, batch.chem, ws.scratch, ws.phases, coefficients};
     for (int idx = 0; idx < plan.count; ++idx) {
-      if (!batch.dynamic_rates && plan.residue >= 0 &&
-          (static_cast<int64_t>(plan.residue) + step) % plan.rates[idx] != 0) {
-        continue;
-      }
+      if (!batch.dynamic_rates && skip_scheduled_pass(plan.residue, step, plan.rates[idx])) continue;
       p.phases = ws.phases + static_cast<size_t>(idx) * g.worlds;
       switch (plan.ops[idx]) {
         case Operation::Move:
