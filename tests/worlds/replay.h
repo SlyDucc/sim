@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -67,6 +68,30 @@ void check_diagonal_slides(Run run) {
   for (int w = 0; w < g.worlds; ++w) {
     if (after.cells().world(g, w).charge[expected[w]] != 17 || parcels(worlds, w) != parcels(after, w)) {
       throw std::runtime_error("diagonal slide crossed a wall or missed an opening in world " + std::to_string(w));
+    }
+  }
+}
+
+template <class Run>
+void check_wrapped_clock(Run run) {
+  const auto grid = sim::make_grid(6, 6, 6, 2);
+  const int site = grid.index(3, 2, 3);
+  for (int rate : {3, 6}) {
+    sim::Worlds worlds(grid, 73);
+    auto cells = worlds.cells();
+    cells.material[site] = cells.material[grid.n + site] = sim::material_id("fruit");
+    // Both clocks start at residue one. Only the first crosses the signed limit.
+    worlds.ticks()[0] = std::numeric_limits<int32_t>::max();
+    worlds.ticks()[1] = 1;
+    sim::Schedule plan;
+    plan.count = 1;
+    plan.ops[0] = sim::Operation::Age;
+    plan.rates[0] = rate;
+    plan.residue = 1;
+    plan.ticks = rate == 3 ? 3 : 4;
+    run(worlds, plan);
+    if (cells.age[site] != (rate == 6) || cells.age[grid.n + site] != (rate == 3)) {
+      throw std::runtime_error("A known schedule residue lost the signed clock wrap at rate " + std::to_string(rate));
     }
   }
 }
@@ -240,6 +265,7 @@ void check_flow_batch(Run run) {
 template <class Run>
 void check_worlds(Run run) {
   check_diagonal_slides(run);
+  check_wrapped_clock(run);
   check_transport(run);
   check_skipped_flow(run);
   check_flow_batch(run);
