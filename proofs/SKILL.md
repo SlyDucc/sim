@@ -14,12 +14,18 @@ The last source review used `f3950c88f603c68c928db3db9048cabe94538784`.
 | `agents/reset.h`, `agents/types.h` | `reset_batch`, `place`, `initialize`, `BodyFields::world` | `reset_proof.cpp` |
 | `agents/actions.h`, `agents/buffers.cpp` | `volume`, `check_environment` | `contract_proofs.cpp` arithmetic models |
 | `agents/reset.h` | `floor_rank` | `Placement.lean`, `floor_proof.cpp` |
-| `movement/movement.h` | `Block::index`, `Block::resolve`, `slide_path` | `owner`, `resolve`, and `slide` proofs |
+| `movement/movement.h` | `Block::index` | `Blocks.lean`, `owner_proof.cpp` |
+| `movement/movement.h` | `Block::resolve`, `slide_path` | `Swaps.lean`, `resolve` and `slide` proofs |
+| `movement/movement.h` | `move_block` | `Blocks.lean`, `Swaps.lean`, `conflict_proof.cpp` |
 | `movement/exchange.h`, `worlds/state.h` | `exchange`, `load`, `store` | `Transport.lean`, `exchange_proof.cpp` |
 | `fluids/flow.h` | `owns_cycle` | `Cycles.lean`, `CycleSearch.lean`, `cycle_proof.cpp` |
 | `fluids/flow.h`, `worlds/state.h` | `transport`, `load`, `store` | `Rotation.lean`, `rotation_proof.cpp` |
 | `fluids/flow.h` | `project`, `solve`, `relax` | `Relaxation.lean`, `relaxation_proof.cpp` |
 | `worlds/state.h` | `to_bf16`, `from_bf16` | `BFloat16.lean`, `bfloat16_proof.cpp`, `bfloat16_test.cu` |
+
+For movement, `conflict_proof.cpp` uses the zero key with both draw types to get opposite mirror choices.
+In a scratch copy, let both ends of each pair exchange parcels. Check that ESBMC reports the wrong winner.
+Repeat with a skipped reservation check.
 
 For fluid rotation, `RotationOnly::each` selects the second callback by the length of its pass name.
 The test supplies the targets. In a scratch copy, replace `c.store(j, parcel)` with `c.store(j, displaced)`.

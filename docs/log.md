@@ -54,6 +54,7 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Added the [native fluid benchmark](reference/performance-and-benchmarking.md#native-fluid-benchmark).
 - Added counterflow to the [pressure measurements](reference/performance-and-benchmarking.md#pressure-accuracy).
 - Documented [fluid cycle ownership and parcel rotation](reference/physics-verification.md#fluid-cycles).
+- Added [movement checks](reference/physics-verification.md#movement) for block addresses and competing swaps.
 - Defined [pressure relaxation checks](reference/physics-verification.md#pressure-relaxation) and their limits.
 - Recorded the [bfloat16 rounding limits](reference/physics-verification.md#storage-precision) and device checks.
 - Documented the [pressure comparison](reference/performance-and-benchmarking.md#pressure-accuracy).
