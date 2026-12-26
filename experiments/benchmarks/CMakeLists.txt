@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.24)
+project(sim_benchmarks LANGUAGES CXX)
+
+find_package(sim CONFIG REQUIRED)
+add_executable(sim_rollout rollout.cpp)
+set_target_properties(sim_rollout PROPERTIES CXX_EXTENSIONS OFF)
+target_compile_options(sim_rollout PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
+target_include_directories(sim_rollout PRIVATE ../../tests)
+target_link_libraries(sim_rollout PRIVATE sim::sim)
+if(TARGET sim::cuda)
+  target_compile_definitions(sim_rollout PRIVATE SIM_BENCH_CUDA)
+  target_link_libraries(sim_rollout PRIVATE sim::cuda)
+endif()
