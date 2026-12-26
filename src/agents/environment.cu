@@ -8,8 +8,16 @@
 namespace sim {
 namespace {
 
-struct Device : detail::CudaFor {
-  explicit Device(cudaStream_t stream) : CudaFor{stream, 128} {}
+struct Device {
+  cudaStream_t stream;
+
+  template <class Fn>
+  void each(const char* name, int worlds, int count, const Fn& fn) const {
+    constexpr int kThreads = 128;
+    // Give each serial world its own block when the entire batch would share one block.
+    const int threads = count == 1 && worlds <= kThreads ? 1 : kThreads;
+    detail::CudaFor{stream, threads}.each(name, worlds, count, fn);
+  }
 
   void run(const Batch& batch, const Schedule& schedule, std::span<std::byte> workspace) const {
     run_ticks_cuda(batch, schedule, workspace, stream);
