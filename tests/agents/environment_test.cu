@@ -93,6 +93,11 @@ void run(bool flow, int channels) {
         start.cells.material[site] = sim::material_id(i == 1 ? "fruit" : "sand");
       }
     }
+    const int pushed = host.grid.n + host.grid.index(3, 1, 3);
+    const int beyond = host.grid.n + host.grid.index(4, 1, 3);
+    start.cells.temp[pushed] = sim::to_bf16(360);
+    start.cells.charge[beyond] = -3;
+    start.cells.age[beyond] = 47;
     for (size_t j = 0; j < voices.size(); ++j) voices[j] = (j % 9 - 4.f) * 0.375f;
     sim::step(host, start.read(), {rows, kCodes, voices}, sim::bind_state(host, expected), 0, scratch);
     current.upload(input);
@@ -100,7 +105,12 @@ void run(bool flow, int channels) {
     interactions.upload(kCodes);
     signal.upload(voices);
     sim::step_cuda(env, in.read(), actions, out, 0, work.span(), stream);
-    check(next.read() == expected, "CPU and CUDA command results differ");
+    auto result = next.read();
+    check(result == expected, "CPU and CUDA command results differ");
+    const auto cells = sim::bind_state(host, result).cells;
+    check(cells.temp[pushed] == start.cells.temp[beyond] && cells.charge[pushed] == -3 && cells.age[pushed] == 47 &&
+              cells.material[beyond] == sim::material_id("sand"),
+          "CUDA push lost the displaced air parcel");
     current.upload(before);
   }
 
