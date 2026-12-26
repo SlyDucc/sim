@@ -95,7 +95,7 @@ SIM_HD inline void prepare_draws(Phase& phase, Operation op) {
 inline bool skip_scheduled_pass(int residue, int step, int rate) {
   if (residue < 0) return false;
   // Worlds with the same initial residue can cross the signed clock limit on different steps.
-  constexpr int64_t kPeriod = int64_t{1} << 32;
+  constexpr int64_t kPeriod = uint64_t{1} << 32U;
   const int64_t tick = static_cast<int64_t>(residue) + step;
   return tick % rate != 0 && (step == 0 || (tick - kPeriod) % rate != 0);
 }
