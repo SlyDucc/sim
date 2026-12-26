@@ -97,7 +97,12 @@ Check the [agent interface](agent-interface.md) on the same device for each repl
 Record motion, interaction, and signal arrays before each call.
 If commands differ, compare how the client reads the previous frame and chooses its commands.
 
-Different builds can change the rounding order for sound channels or body temperature.
+For body temperature, round `0.85 * body_temp` and `0.15 * cell_temp` to `float32` before adding them.
+Round the product of the temperature excess and the damage rate before adding contact damage.
+Both rules apply even when the CPU uses fused operations for chemistry.
+See [ADR 0005](../adr/0005-body-temperature-rounding.md) for the effect on older replays.
+
+Different builds can change the rounding order for sound channels.
 Compare floating-point fields before testing commands near a threshold.
 Keep the group size, compiler options, and hardware in the report.
 An exact match for one workload does not establish a match for every controller or batch size.

@@ -190,11 +190,9 @@ bool rounding(bool contract) {
   f.body_temp[1] = -53.75f;
   f.temp[kGrid.index(1, 2, 2)] = sim::to_bf16(-145.f);
   f.burn[kGrid.index(1, 2, 2)] = 1;
-  // JAX 0.12.1 CPU settle_step, with and without jit.
   f.settle();
-  return f.alive[0] && f.alive[1] && sim::float_bits(f.body_temp[0]) == (contract ? 0x429be667U : 0x429be666U) &&
-         sim::float_bits(f.health[0]) == (contract ? 0x4292d1ebU : 0x4292d1ecU) &&
-         sim::float_bits(f.health[1]) == (contract ? 0x424c0cccU : 0x424c0ccdU);
+  return f.alive[0] && f.alive[1] && sim::float_bits(f.body_temp[0]) == 0x429be666U &&
+         sim::float_bits(f.health[0]) == 0x4292d1ecU && sim::float_bits(f.health[1]) == 0x424c0ccdU;
 }
 
 }  // namespace
@@ -213,7 +211,7 @@ int main() {
   check(healing_and_death(), "healing and death");
   check(comfort_threshold(), "healing at and just below the comfort threshold");
   check(lethal_thermal_damage(), "lethal thermal and contact damage");
-  check(rounding(true), "fused rounding");
-  check(rounding(false), "separate rounding");
+  check(rounding(true), "thermal rounding with chemistry contraction");
+  check(rounding(false), "thermal rounding without chemistry contraction");
   return failures;
 }
