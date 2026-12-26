@@ -47,3 +47,5 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Recorded the verification decision in [ADR 0004](adr/0004-physics-verification.md) and the [ADR index](adr/index.md).
 - Linked [physics verification](reference/physics-verification.md) from the [reference index](reference/index.md).
 - Updated the [README](../README.md), [agent notes](../AGENTS.md), and [agent checks](reference/agent-interface.md).
+- Added [proof coverage](reference/physics-verification.md#proof-coverage) and [commands](../README.md#verification).
+- Linked the [maintenance instructions](../proofs/SKILL.md) from the [agent notes](../AGENTS.md).

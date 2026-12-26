@@ -110,7 +110,7 @@ Use the [agent interface](docs/reference/agent-interface.md) for tensor shapes, 
 
 ## Verification
 
-[Native checks](.github/workflows/native.yml) runs the CPU tests and the Z3 checks on GitHub.
+The [native workflow](.github/workflows/native.yml) runs CPU tests, Z3, Lean, and ESBMC on GitHub.
 Set the repository variable `CUDA_RUNNER` to the label of an NVIDIA runner to add GPU checks.
 
 See the [physics invariants](docs/reference/physics-verification.md) for the scope of each check.
@@ -121,6 +121,16 @@ See [performance and benchmarking](docs/reference/performance-and-benchmarking.m
 
 For the optional [index and bound checks](tests/agents/contract_proofs.cpp), install the Z3 C++ headers and library.
 Then run `scripts/build_cpp.sh -DSIM_VERIFY_CONTRACTS=ON`.
+
+On Linux x86-64, run the [physics proofs](docs/reference/physics-verification.md#proof-coverage) separately.
+
+```bash
+scripts/setup_proofs.sh
+scripts/check_proofs.sh
+```
+
+Setup checks both downloads and installs the tools in `vendor/proofs/`.
+Sim builds and runs without the proof tools.
 
 ## Contributing
 

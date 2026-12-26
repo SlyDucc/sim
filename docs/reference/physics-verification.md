@@ -56,6 +56,38 @@ Selecting, duplicating, or reordering independent worlds must give each one its 
 On the same device and build, exact changes must preserve every output bit for each replay frame.
 Use the [replay criteria](determinism-and-parity.md) for comparisons across devices.
 
+## Proof coverage
+
+[Lean](../../proofs/) checks mathematical models. ESBMC checks functions from the shared headers as C++20.
+The [script](../../scripts/check_proofs.sh) keeps loop checks active with an unwinding bound of 10.
+It uses Bitwuzla for bit vectors and floating-point operations. Logs go to `build/proofs/`.
+
+| Rule | Check | Inputs and limits |
+| :--- | :--- | :--- |
+| Floor placement | [Lean](../../proofs/Placement.lean) | Two or more agents with enough passable sites |
+| `floor_rank` | [ESBMC](../../tests/agents/floor_proof.cpp) | 1, 3, 4, or 8 agents and all valid site counts |
+| Commands | [ESBMC](../../tests/agents/actions_proof.cpp) | All float bits, byte codes, and integer coordinates |
+| Block ownership | [ESBMC](../../tests/movement/owner_proof.cpp) | All phases on four grid shapes |
+| Diagonal slides | [ESBMC](../../tests/movement/slide_proof.cpp) | Shortest face paths inside one block |
+| Swap choices | [ESBMC](../../tests/movement/resolve_proof.cpp) | Eight local sites, both mirrors and both pass modes |
+| Parcel transfer | [ESBMC](../../tests/movement/exchange_proof.cpp) | Two of eight sites, with or without moisture |
+| Cycle owner | [ESBMC](../../tests/fluids/cycle_proof.cpp) | Every map from eight sites to those sites |
+| Closed passes | [Lean](../../proofs/Transport.lean) | Any finite sequence of permutations, including paired moves |
+
+The block checks use grids of `4×4×4`, `10×8×6`, `16×10×16`, and `32×16×32`.
+The [Z3 checks](../../tests/agents/contract_proofs.cpp) cover the axis formula for any valid even extent.
+The resolver uses local indices for the eight physical sites. A reserved source of `-1` means no move.
+The cycle check covers owner selection. A fluid rotation must still move every parcel exactly once.
+
+Lean assumes that cell indices and block addresses map back to each other.
+It constructs reciprocal pairs from ordered proposals and proves that locked sites stay fixed.
+It also proves that a batch gives the same answer as separate runs when each world uses only its own state and schedule.
+[Check.lean](../../proofs/Check.lean) allows only `propext`, `Classical.choice`, and `Quot.sound`.
+
+The checks cover specific rules. They do not establish that every call uses valid buffers or a correct schedule.
+The [native tests](agent-interface.md#verification-scope) exercise complete calls.
+Run them on the GPU to test device code, stream ordering, and memory access.
+
 ## Order of checks
 
 1. Specify the invariant, valid inputs, and operations that can change the quantity.
