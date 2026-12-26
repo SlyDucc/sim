@@ -1,0 +1,163 @@
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <vector>
+
+#include "agents/environment.cuh"
+
+namespace {
+
+void check(bool ok, const char* reason) {
+  if (!ok) throw std::runtime_error(reason);
+}
+
+void cuda_check(cudaError_t result) {
+  if (result != cudaSuccess) throw std::runtime_error(cudaGetErrorString(result));
+}
+
+template <class T>
+class Buffer {
+ public:
+  explicit Buffer(size_t count) : count_(count) {
+    cuda_check(cudaMalloc(reinterpret_cast<void**>(&data_), count * sizeof(T)));
+  }
+  Buffer(const Buffer&) = delete;
+  Buffer& operator=(const Buffer&) = delete;
+  ~Buffer() { cudaFree(data_); }
+
+  std::span<T> span() { return {data_, count_}; }
+
+  void upload(std::span<const T> values) {
+    check(values.size() == count_, "upload length");
+    cuda_check(cudaMemcpyAsync(data_, values.data(), count_ * sizeof(T), cudaMemcpyHostToDevice, cudaStreamPerThread));
+  }
+
+  std::vector<T> read() {
+    std::vector<T> result(count_);
+    cuda_check(cudaMemcpyAsync(result.data(), data_, count_ * sizeof(T), cudaMemcpyDeviceToHost, cudaStreamPerThread));
+    cuda_check(cudaStreamSynchronize(cudaStreamPerThread));
+    return result;
+  }
+
+ private:
+  T* data_{};
+  size_t count_;
+};
+
+void run(bool flow, int channels) {
+  const auto stream = cudaStreamPerThread;
+  sim::Environment host{sim::make_grid(8, 6, 6, 3), 3};
+  host.body.signal_channels = channels;
+  host.body.inventory_size = 2;
+  host.chem.contract = false;  // Match the separate multiply and add on the device.
+  host.body.initial_energy = 0.5f;
+  host.body.max_health = 1.f;
+  host.flow = flow;
+  Buffer<std::byte> catalog(sim::device_catalog_bytes(host));
+  const auto env = sim::upload_catalog(host, catalog.span(), stream);
+  const size_t size = sim::state_bytes(env);
+  Buffer<std::byte> current(size), next(size), work(sim::environment_bytes(env));
+  auto in = sim::bind_state(env, current.span());
+  auto out = sim::bind_state(env, next.span());
+  Buffer<uint8_t> interactions(9), mask(3);
+  Buffer<float> motion(9 * sim::kMotionWidth), signal(9 * env.body.signal_width());
+  const sim::Actions actions{motion.span(), interactions.span(), signal.span()};
+  Buffer<int32_t> spawn(27);
+
+  sim::reset_cuda(env, in, {.first_seed = 19}, work.span(), stream);
+  const auto before = current.read();
+  cuda_check(cudaMemsetAsync(next.span().data(), 0xff, size, stream));
+  sim::reset_cuda(env, out, {.first_seed = 19}, work.span(), stream);
+  check(before == next.read(), "device reset left stale bytes");
+  std::vector<float> rows(motion.span().size()), voices(signal.span().size());
+  if (!flow) {
+    std::vector<std::byte> input(size), expected(size), scratch(sim::environment_bytes(host));
+    const auto start = sim::bind_state(host, input);
+    sim::reset(host, start, {.first_seed = 19}, {});
+    check(before == input, "CPU and CUDA resets differ");
+
+    // Exercise every interaction, including unknown codes, with one target per agent.
+    constexpr uint8_t kCodes[] = {0, 1, 2, 3, 4, 5, 6, 127, 255};
+    for (int i = 0; i < 9; ++i) {
+      const int z = i % 3 + 1;
+      start.bodies.pos[3 * i] = 2;
+      start.bodies.pos[3 * i + 2] = z;
+      start.bodies.energy[i] = 20.f;
+      const int site = (i / 3) * host.grid.n + host.grid.index(3, 1, z);
+      if (i == 3) {
+        start.bodies.inv_has[i * host.body.inventory_size] = 1;
+        start.bodies.inv_mat[i * host.body.inventory_size] = sim::material_id("clay");
+      } else {
+        start.cells.material[site] = sim::material_id(i == 1 ? "fruit" : "sand");
+      }
+    }
+    for (size_t j = 0; j < voices.size(); ++j) voices[j] = (j % 9 - 4.f) * 0.375f;
+    sim::step(host, start.read(), {rows, kCodes, voices}, sim::bind_state(host, expected), 0, scratch);
+    current.upload(input);
+    motion.upload(rows);
+    interactions.upload(kCodes);
+    signal.upload(voices);
+    sim::step_cuda(env, in.read(), actions, out, 0, work.span(), stream);
+    check(next.read() == expected, "CPU and CUDA command results differ");
+    current.upload(before);
+  }
+
+  std::fill(rows.begin(), rows.end(), std::numeric_limits<float>::quiet_NaN());
+  std::fill(voices.begin(), voices.end(), -std::numeric_limits<float>::infinity());
+  for (int i = 0; i < 9; ++i) {
+    rows[i * sim::kMotionWidth + sim::kForward] =
+        i < 3 ? std::numeric_limits<float>::max() : std::numeric_limits<float>::infinity();
+  }
+  motion.upload(rows);
+  signal.upload(voices);
+  cuda_check(cudaMemsetAsync(interactions.span().data(), 0xff, interactions.span().size_bytes(), stream));
+  sim::step_cuda(env, in.read(), actions, out, 2, work.span(), stream);
+  auto first = next.read();
+  check(current.read() == before, "GPU step wrote to input");
+  const auto after = sim::bind_state(host, first);
+  for (int i = 0; i < 9; ++i) {
+    check(after.bodies.alive[i] == (i >= 2), "unexpected first body state");
+    check(std::isfinite(after.bodies.energy[i]) && std::isfinite(after.bodies.health[i]), "nonfinite body state");
+  }
+  for (float& x : rows) x = std::isfinite(x) ? std::clamp(x, -1.f, 1.f) : 0.f;
+  motion.upload(rows);
+  cuda_check(cudaMemsetAsync(signal.span().data(), 0, signal.span().size_bytes(), stream));
+  cuda_check(cudaMemsetAsync(interactions.span().data(), 0, interactions.span().size_bytes(), stream));
+  cuda_check(cudaMemsetAsync(next.span().data(), 0xff, size, stream));
+  sim::step_cuda(env, in.read(), actions, out, 2, work.span(), stream);
+  check(first == next.read(), "GPU command sanitization or complete output failed");
+
+  constexpr uint8_t kMask[] = {0, 1, 0};
+  mask.upload(kMask);
+  sim::reset_cuda(env, out, {.first_seed = 19, .selected = mask.span()}, work.span(), stream);
+  sim::step_cuda(env, out.read(), actions, in, 1, work.span(), stream);
+  auto bytes = current.read();
+  auto state = sim::bind_state(host, bytes);
+  check(state.tick[0] == 3 && state.tick[1] == 1 && state.tick[2] == 3, "selected reset failed");
+  for (int i = 0; i < 9; ++i) check(state.bodies.alive[i] == (i / 3 == 1), "wrong body state after masked reset");
+
+  std::vector<int32_t> positions(27, 1);
+  positions[18] = std::numeric_limits<int32_t>::max();
+  spawn.upload(positions);
+  sim::reset_cuda(env, in, {.mode = sim::ResetMode::BodiesOnly, .spawn = spawn.span()}, {}, stream);
+  bytes = current.read();
+  state = sim::bind_state(host, bytes);
+  for (int i = 0; i < 9; ++i) check(state.bodies.alive[i] == (i < 6), "invalid device spawn accepted");
+  check(state.tick[0] == 3 && state.tick[1] == 1 && state.tick[2] == 3, "body reset changed tick");
+  for (int i = 18; i < 27; ++i) check(state.bodies.pos[i] == 1, "unsafe position after failed spawn");
+}
+
+}  // namespace
+
+int main() {
+  try {
+    run(false, 0);
+    run(false, 3);
+    run(true, 3);
+  } catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
+}

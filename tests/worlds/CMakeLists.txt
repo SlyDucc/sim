@@ -1,0 +1,17 @@
+# Build from outside the Sim project so the test can only use installed headers and dependencies.
+cmake_minimum_required(VERSION 3.24)
+project(worlds_client LANGUAGES CXX)
+
+find_package(sim CONFIG REQUIRED)
+add_executable(worlds_client worlds_test.cpp)
+if(TARGET sim::cuda)
+  target_compile_definitions(worlds_client PRIVATE TEST_DEVICE_WORLDS)
+  target_link_libraries(worlds_client PRIVATE sim::cuda)
+  set_source_files_properties(../agents/environment_test.cu PROPERTIES LANGUAGE CXX)
+  add_executable(environment_client ../agents/environment_test.cu)
+  target_link_libraries(environment_client PRIVATE sim::cuda)
+else()
+  target_link_libraries(worlds_client PRIVATE sim::sim)
+  add_executable(environment_client ../agents/environment_test.cpp)
+  target_link_libraries(environment_client PRIVATE sim::sim)
+endif()

@@ -1,0 +1,461 @@
+#pragma once
+
+#include <cmath>
+#include <cstdint>
+
+#include "movement/movement.h"
+#include "simulation/physics.h"
+#include "simulation/random.h"
+
+namespace sim {
+
+inline constexpr float kGravity = 9.81f;
+inline constexpr float kRestSpeed = 1e-5f;
+
+SIM_HD inline float fluid_density(const Cells& c, const Chemistry& chem, int i) {
+  const auto state = chem.state[chem.id(c.material[i])];
+  return state == kGas || state == kLiquid ? chem.effective_density(c.material[i], c.temp[i]) : 0.f;
+}
+
+namespace fluid {
+
+// Exchange faces have shape [X, Y-1, Z]. The bulk fields have a full grid for each axis.
+SIM_HD inline int exchange_index(Grid g, int i) { return i - g.x(i) * g.nz; }
+
+SIM_HD inline float bound_delta(float delta) { return fminf(1.f, fmaxf(-1.f, delta)); }
+
+struct Changes {
+  const uint8_t* previous{};
+  const uint16_t* temperature{};
+  const uint8_t* reserved{};
+  const uint8_t* changed{};
+  const uint8_t* reload{};
+
+  SIM_HD bool edited(const Cells& c, int base, int i) const {
+    return changed ? changed[base + i] : !previous || c.material[i] != previous[base + i];
+  }
+
+  SIM_HD bool reset(Grid g, const Cells& c, int base, int i) const {
+    return reserved ? g.interior(i) && reserved[base + i] : edited(c, base, i);
+  }
+
+  SIM_HD bool rebuild(const Cells& c, int base, int i) const {
+    if (reload) return reload[base + i];
+    return edited(c, base, i) || (temperature && from_bf16(c.temp[i]) != from_bf16(temperature[base + i]));
+  }
+};
+
+// A column owns the pressure at each height and all faces pointing out of those sites.
+// A change resets incident faces. A reload propagates downward until a solid breaks the column.
+template <class Exec>
+void refresh(const Exec& exec, Pass p, Changes changes) {
+  const auto g = p.grid;
+  exec.each("fluid reload", g.worlds, g.nx * g.nz, [=] SIM_DEVICE(int w, int col) {
+    if (!p.active(w)) return;
+    const auto c = p.cells.world(g, w);
+    const int base = w * g.n;
+    float load = 0;
+    bool ceiling = true, dirty = false;
+    for (int y = g.ny - 1; y >= 0; --y) {
+      const int i = g.index(col / g.nz, y, col % g.nz);
+      const float rho = g.interior(i) ? fluid_density(c, p.chem, i) : 0.f;
+      const float mass = rho * (kGravity * *p.chem.cell_size_m);
+      const float head = ceiling && p.chem.state[p.chem.id(c.material[i])] == kGas ? mass * (g.ny - 2 - y) : 0.f;
+      load = mass > 0 ? load + mass + head : 0.f;
+      ceiling = rho == 0;
+      dirty = changes.rebuild(c, base, i) || (mass > 0 && dirty);
+      if (dirty) c.pressure_pa[i] = load - 0.5f * mass;
+      const bool reset = changes.reset(g, c, base, i);
+      for (int a = 0; a < 3; ++a) {
+        const int j = g.roll(i, a, 1);
+        if (!reset && !changes.reset(g, c, base, j)) continue;
+        const size_t face = static_cast<size_t>(a) * g.n + i;
+        c.velocity_m_s[face] = 0;
+        c.displacement[face] = 0;
+        if (a == 1 && y + 1 < g.ny) {
+          const int f = exchange_index(g, i);
+          c.exchange_m_s[f] = 0;
+          c.exchange_displacement[f] = 0;
+        }
+      }
+    }
+  });
+}
+
+template <class T>
+struct FaceBuffers {
+  T* mobility;
+  T* predicted;
+  T* threshold;
+  // Without a relaxation loop XLA folds the interface subtraction into one CPU operation.
+  bool immediate;
+
+  SIM_HD float correct(const Chemistry& chem, size_t face, float drop, float dt) const {
+    const float speed = chem.multiply_add(mobility[face] * dt, drop, predicted[face]);
+    if (!threshold) return speed;
+    const float reduced = immediate ? chem.multiply_add(-mobility[face] * dt, threshold[face], fabsf(speed))
+                                    : fabsf(speed) - threshold[face];
+    return copysignf(fmaxf(reduced, 0.f), speed);
+  }
+};
+
+template <class Exec, class T>
+void relax(const Exec& exec, Pass p, int iterations, FaceBuffers<T> faces, const float* step, const float* weight,
+           float* rounding, float* current, float* next, bool carry = false) {
+  const auto g = p.grid;
+  // One writer per cell. Recompute the shared face corrections to avoid an extra grid per iteration.
+  for (int k = 0; k < iterations; ++k) {
+    exec.each("fluid relaxation", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
+      if (!p.active(w)) return;
+      const int idx = w * g.n + i;
+      const float pressure = current[idx];
+      if (!g.interior(i) || weight[idx] == 0) {
+        next[idx] = pressure;
+        return;
+      }
+      const float dt = step ? *step : 1.f;
+      float imbalance = 0;
+      for (int a = 0; a < 3; ++a) {
+        const size_t f = (static_cast<size_t>(w) * 3 + a) * g.n + i;
+        const int stride = g.stride(a);
+        const float incoming = faces.correct(p.chem, f - stride, current[idx - stride] - pressure, dt);
+        const float outgoing = faces.correct(p.chem, f, pressure - current[idx + stride], dt);
+        imbalance += incoming - outgoing;
+      }
+      const float increment = p.chem.scale_reduction(weight[idx], imbalance, -rounding[idx]);
+      // XLA eliminates the carried rounding term for a single relaxation.
+      const float updated =
+          iterations == 1 && !carry ? p.chem.scale_reduction(weight[idx], imbalance, pressure) : pressure + increment;
+      next[idx] = updated;
+      rounding[idx] = (updated - pressure) - increment;
+    });
+    auto tmp = current;
+    current = next;
+    next = tmp;
+  }
+}
+
+template <class Exec>
+void solve(const Exec& exec, Pass p, int iterations, Projection system) {
+  const FaceBuffers<const float> faces{system.response, system.predicted, system.threshold, false};
+  auto* rounding = system.rounding ? system.rounding : p.scratch.get<float>(0);
+  auto* temporary = p.scratch.get<float>(1);
+  auto* current = iterations % 2 ? temporary : p.cells.pressure_pa;
+  auto* next = iterations % 2 ? p.cells.pressure_pa : temporary;
+  const auto g = p.grid;
+  exec.each("initial pressure", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
+    const int j = w * g.n + i;
+    if (!system.rounding) rounding[j] = 0;
+    current[j] = p.cells.pressure_pa[j];
+  });
+  relax(exec, p, iterations, faces, nullptr, system.weight, rounding, current, next, system.rounding != nullptr);
+}
+
+SIM_HD inline float shear_weight(const Cells& c, const Chemistry& chem, int i, float rho) {
+  const float mu = chem.viscosity[chem.id(c.material[i])];
+  const float dx = *chem.cell_size_m;
+  return divide(mu, rho > 0 ? rho : 1.f) * *chem.tick_s * (1.f / (dx * dx));
+}
+
+// A face that borders a free drop exchanges both parcels when it reaches a full cell.
+SIM_HD inline bool spill(Grid g, const Cells& c, const Chemistry& chem, int i, int j, size_t face, float rho,
+                         float adjacent, float& speed) {
+  const int m = chem.id(c.material[i]), n = chem.id(c.material[j]);
+  const auto below_i = chem.state[chem.id(c.material[i - g.nz])];
+  const auto below_j = chem.state[chem.id(c.material[j - g.nz])];
+  const bool forward = chem.state[m] == kLiquid && below_i != kGas && chem.state[n] == kGas && below_j == kGas;
+  const bool backward = chem.state[n] == kLiquid && below_j != kGas && chem.state[m] == kGas && below_i == kGas;
+  if (!forward && !backward) return false;
+  const float dx = *chem.cell_size_m, dt = *chem.tick_s;
+  const float mass = fmaxf(fmaxf(rho, adjacent), 1e-12f);
+  const float drag = divide(chem.viscosity[m] + chem.viscosity[n], mass) * (1.f / (dx * dx));
+  const float drive = divide(0.5f * kGravity * (rho - adjacent), mass);
+  speed = divide(chem.multiply_add(dt, drive, c.velocity_m_s[face]), chem.multiply_add(dt, drag, 1.f));
+  return (forward && speed > 0) || (backward && speed < 0);
+}
+
+template <bool Predict, class Exec>
+void project(const Exec& exec, Pass p, int iterations, const float* interface_pa, uint8_t* spills,
+             uint8_t* material = nullptr, uint16_t* temperature = nullptr) {
+  if (iterations < 0) iterations = 0;
+  const auto g = p.grid;
+  auto density = p.scratch.get<float>(0);
+  const FaceBuffers<float> faces{p.scratch.get<float>(1), p.scratch.get<float>(4),
+                                 Predict || interface_pa ? p.scratch.get<float>(7) : nullptr, iterations == 0};
+  auto weight = p.scratch.get<float>(10);
+  auto rounding = p.scratch.get<float>(11);
+  auto temporary = p.scratch.get<float>(12);
+  exec.each("fluid density", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
+    if (!p.active(w)) return;
+    const int idx = w * g.n + i;
+    density[idx] = fluid_density(p.cells.world(g, w), p.chem, i);
+    if (material) {
+      material[idx] = p.cells.material[idx];
+      temperature[idx] = p.cells.temp[idx];
+    }
+  });
+  exec.each("fluid faces", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
+    if (!p.active(w)) return;
+    const auto c = p.cells.world(g, w);
+    const auto rho = density + static_cast<size_t>(w) * g.n;
+    const float dt = *p.chem.tick_s, dx = *p.chem.cell_size_m;
+    const bool fluid = g.interior(i) && rho[i] > 0;
+    int walls = 0;
+    if (Predict && fluid) {
+      for (int a = 0; a < 3; ++a) {
+        walls += (rho[i + g.stride(a)] == 0) + (rho[i - g.stride(a)] == 0);
+      }
+    }
+    for (int a = 0; a < 3; ++a) {
+      const size_t f = static_cast<size_t>(a) * g.n + i;
+      const size_t index = static_cast<size_t>(w) * 3 * g.n + f;
+      const int j = fluid ? i + g.stride(a) : i;
+      if (!fluid || !g.interior(j) || rho[j] <= 0) {
+        faces.mobility[index] = 0;
+        faces.predicted[index] = 0;
+        if (faces.threshold) faces.threshold[index] = 0;
+        continue;
+      }
+      const float mobility = divide(1.f, dx * (0.5f * (rho[i] + rho[j])));
+      faces.mobility[index] = mobility;
+      if (Predict) {
+        float neighbors = 0;
+        for (int axis = 0; axis < 3; ++axis) {
+          neighbors += c.velocity_m_s[f + g.stride(axis)];
+          neighbors += c.velocity_m_s[f - g.stride(axis)];
+        }
+        const float shear = 0.5f * (shear_weight(c, p.chem, i, rho[i]) + shear_weight(c, p.chem, j, rho[j]));
+        const float drag = 0.25f + 0.5f * walls;
+        const float smooth = divide(p.chem.multiply_add(shear, neighbors, c.velocity_m_s[f]),
+                                    p.chem.multiply_add(dt, drag, p.chem.multiply_add(6.f, shear, 1.f)));
+        faces.predicted[index] = a == 1 ? smooth - kGravity * dt : smooth;
+        const auto first = p.chem.state[p.chem.id(c.material[i])], second = p.chem.state[p.chem.id(c.material[j])];
+        const bool surface = (first == kLiquid && second == kGas) || (a != 1 && first == kGas && second == kLiquid);
+        const float head = surface ? 0.5f * kGravity * dx * fabsf(rho[i] - rho[j]) : 0.f;
+        faces.threshold[index] = faces.immediate ? head : (mobility * dt) * head;
+      } else {
+        faces.predicted[index] = c.velocity_m_s[f];
+        if (interface_pa) {
+          faces.threshold[index] = faces.immediate ? interface_pa[index] : (mobility * dt) * interface_pa[index];
+        }
+      }
+    }
+  });
+  auto current = iterations % 2 ? temporary : p.cells.pressure_pa;
+  auto next = iterations % 2 ? p.cells.pressure_pa : temporary;
+  exec.each("fluid diagonal", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
+    if (!p.active(w)) return;
+    const int idx = w * g.n + i;
+    float total = 0;
+    if (g.interior(i)) {
+      for (int a = 0; a < 3; ++a) {
+        const size_t f = (static_cast<size_t>(w) * 3 + a) * g.n + i;
+        total += faces.mobility[f] + faces.mobility[f - g.stride(a)];
+      }
+    }
+    current[idx] = total > 0 ? p.cells.pressure_pa[idx] : 0.f;
+    const float diagonal = total * *p.chem.tick_s;
+    weight[idx] = diagonal > 0 ? divide(2.f / 3.f, diagonal) : 0.f;
+    rounding[idx] = 0;
+  });
+  relax(exec, p, iterations, faces, p.chem.tick_s, weight, rounding, current, next);
+  exec.each("fluid correction", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
+    if (!p.active(w)) return;
+    const auto c = p.cells.world(g, w);
+    const auto rho = density + static_cast<size_t>(w) * g.n;
+    const float dt = *p.chem.tick_s;
+    for (int a = 0; a < 3; ++a) {
+      const size_t f = static_cast<size_t>(a) * g.n + i;
+      const size_t index = static_cast<size_t>(w) * 3 * g.n + f;
+      const int j = g.roll(i, a, 1);
+      float speed = faces.correct(p.chem, index, c.pressure_pa[i] - c.pressure_pa[j], dt);
+      if (Predict) {
+        if (fabsf(speed) < kRestSpeed) speed = 0;
+        const bool open = g.interior(i) && g.interior(j);
+        if (!open) speed = 0;
+        spills[index] = open && a != 1 && spill(g, c, p.chem, i, j, f, rho[i], rho[j], speed);
+        const float delta = bound_delta(speed * dt * (1.f / *p.chem.cell_size_m));
+        c.displacement[f] = speed == 0 ? 0 : bound_delta(c.displacement[f] + delta);
+      }
+      c.velocity_m_s[f] = speed;
+    }
+  });
+}
+
+// One worker per column. Carry the original upper values through a swap so each
+// face sees the same parcels as the reference predictor before disjoint selection.
+template <class Exec>
+void counterflow(const Exec& exec, Pass p, uint8_t* reserved, const uint8_t* original = nullptr) {
+  const auto g = p.grid;
+  exec.each("fluid counterflow", g.worlds, g.nx * g.nz, [=] SIM_DEVICE(int w, int col) {
+    if (!p.active(w)) return;
+    const auto c = p.cells.world(g, w);
+    const auto blocked = reserved + static_cast<size_t>(w) * g.n;
+    const float dt = *p.chem.tick_s, dx = *p.chem.cell_size_m;
+    int i = g.index(col / g.nz, 0, col % g.nz);
+    if (original) blocked[i] = 1;
+    float lower = fluid_density(c, p.chem, i);
+    float mu = p.chem.viscosity[p.chem.id(c.material[i])];
+    bool accepted = false;
+    for (int y = 0; y < g.ny - 1; ++y, i += g.nz) {
+      const int j = i + g.nz;
+      if (original) blocked[j] = !g.interior(j) || original[w * g.n + j] != c.material[j];
+      const float upper = fluid_density(c, p.chem, j);
+      const float next_mu = p.chem.viscosity[p.chem.id(c.material[j])];
+      const int f = exchange_index(g, i);
+      const bool available = !blocked[i] && !blocked[j];
+      float speed = 0, pending = 0;
+      if (available && lower > 0 && upper > lower) {
+        const float drag = divide(mu + next_mu, upper) * (1.f / (dx * dx));
+        const float acceleration = divide(kGravity * (lower - upper), upper);
+        speed = divide(p.chem.multiply_add(dt, acceleration, c.exchange_m_s[f]), p.chem.multiply_add(dt, drag, 1.f));
+        pending = c.exchange_displacement[f] + fmaxf(speed * dt * (1.f / dx), -1.f);
+      }
+      c.exchange_m_s[f] = speed;
+      c.exchange_displacement[f] = fmaxf(pending, -1.f);
+      const bool previous = accepted;
+      accepted = !previous && pending <= -1;
+      if (accepted) movement::exchange(c, i, j);
+      blocked[i] |= previous || accepted;
+      lower = upper;
+      mu = next_mu;
+    }
+    blocked[i] |= accepted;
+  });
+}
+
+// Only a node on a cycle can send a parcel. Its smallest index owns the whole rotation.
+// A faster cursor detects a path into a different cycle, including a self edge.
+SIM_HD inline bool owns_cycle(const int* target, int i) {
+  int slow = target[i];
+  if (slow <= i) return false;
+  int fast = target[slow];
+  while (slow > i) {
+    if (slow == fast) return false;
+    slow = target[slow];
+    fast = target[target[fast]];
+  }
+  return slow == i;
+}
+
+template <class Exec>
+void transport(const Exec& exec, Pass p, const uint8_t* spills, uint8_t* reserved) {
+  const auto g = p.grid;
+  auto destinations = p.scratch.get<int>(0);
+  exec.each("fluid targets", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
+    if (!p.active(w)) return;
+    const auto c = p.cells.world(g, w);
+    const auto blocked = reserved + static_cast<size_t>(w) * g.n;
+    auto target = destinations + static_cast<size_t>(w) * g.n;
+    target[i] = i;
+    if (blocked[i] || !g.interior(i)) return;
+    const auto pair = spills + static_cast<size_t>(w) * 3 * g.n;
+    float best = 1.f;
+    uint64_t tie = 0;
+    int choice = -1;
+    for (int d = 0; d < 6; ++d) {
+      const int a = d / 2;
+      const bool forward = d % 2 != 0;
+      const int j = i + (forward ? 1 : -1) * g.stride(a);
+      if (blocked[j]) continue;
+      const size_t f = static_cast<size_t>(a) * g.n + (forward ? i : j);
+      const float pending = c.displacement[f];
+      const float score = pair[f] && fabsf(pending) >= 1 ? 2.f : (forward ? pending : -pending);
+      if (score < best) continue;
+      const auto index = static_cast<uint64_t>(d) * g.n + i;
+      const auto key = p.draw(w, 2);
+      const auto draw = p.chem.x64_draws ? bits64(key, index) >> 12U : bits(key, index) >> 9U;
+      if (choice < 0 || score > best || draw > tie) {
+        best = score;
+        tie = draw;
+        choice = j;
+      }
+    }
+    if (choice >= 0) target[i] = choice;
+  });
+  exec.each("fluid cycles", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
+    if (!p.active(w)) return;
+    const auto target = destinations + static_cast<size_t>(w) * g.n;
+    if (!owns_cycle(target, i)) return;
+    const auto c = p.cells.world(g, w);
+    auto parcel = c.load(i);
+    int j = i;
+    do {
+      j = target[j];
+      const auto displaced = c.load(j);
+      c.store(j, parcel);
+      reserved[w * g.n + j] = 1;
+      parcel = displaced;
+    } while (j != i);
+  });
+}
+
+// The shifted block chooses its axis once and owns all four disjoint faces.
+// A wrapping block touches the shell at every corner.
+template <class Exec>
+void diffuse(const Exec& exec, Pass p, float diffusivity, const uint8_t* reserved, uint8_t* changed,
+             const float* per_world = nullptr) {
+  const auto g = p.grid;
+  exec.each("fluid diffusion", g.worlds, g.n / 8, [=] SIM_DEVICE(int w, int block) {
+    if (!p.active(w)) return;
+    const auto c = p.cells.world(g, w);
+    const float dx = *p.chem.cell_size_m;
+    const float rate = per_world ? per_world[w] : diffusivity;
+    const float chance = 6 * rate * *p.chem.tick_s * (1.f / (dx * dx));
+    if (chance <= 0) return;
+    const int offset = p.choice(w, 3, 0, 8);
+    const int x = 2 * (block / (g.ny / 2) / (g.nz / 2)) + offset % 2;
+    const int y = 2 * ((block / (g.nz / 2)) % (g.ny / 2)) + (offset / 2) % 2;
+    const int z = 2 * (block % (g.nz / 2)) + offset / 4;
+    if (x + 1 >= g.nx || y + 1 >= g.ny || z + 1 >= g.nz) return;
+    const int a = p.choice(w, 4, block, 3);
+    const int u = g.stride((a + 1) % 3), v = g.stride((a + 2) % 3);
+    for (int pair = 0; pair < 4; ++pair) {
+      const int i = g.index(x, y, z) + (pair % 2) * u + (pair / 2) * v;
+      const int j = i + g.stride(a);
+      if (!g.interior(i) || !g.interior(j)) continue;
+      if (reserved && (reserved[w * g.n + i] || reserved[w * g.n + j])) continue;
+      if (c.material[i] == c.material[j]) continue;
+      if (p.chem.state[p.chem.id(c.material[i])] != kGas || p.chem.state[p.chem.id(c.material[j])] != kGas) continue;
+      if (p.trial(w, 5, i, chance)) {
+        movement::exchange(c, i, j);
+        if (changed) changed[w * g.n + i] = changed[w * g.n + j] = 1;
+      }
+    }
+  });
+}
+
+}  // namespace fluid
+
+template <class Exec>
+void refresh_flow(const Exec& exec, Pass p, const uint8_t* previous) {
+  fluid::refresh(exec, p, {.previous = previous});
+}
+
+template <class Exec>
+void project_velocity(const Exec& exec, Pass p, int iterations, const float* interface_pa = nullptr) {
+  fluid::project<false>(exec, p, iterations, interface_pa, nullptr);
+}
+
+template <class Exec>
+void gas_diffusion(const Exec& exec, Pass p, float diffusivity, const uint8_t* reserved = nullptr) {
+  fluid::diffuse(exec, p, diffusivity, reserved, nullptr);
+}
+
+template <class Exec>
+void flow(const Exec& exec, Pass p, int iterations = 16, bool paths = true, float diffusivity = 2e-5f,
+          const float* per_world = nullptr) {
+  auto spills = p.scratch.get<uint8_t>(13);
+  auto material = p.scratch.get<uint8_t>(14);
+  auto temperature = p.scratch.get<uint16_t>(15);
+  auto reserved = p.scratch.get<uint8_t>(16);
+  // Project before the powder swaps. Density and pressure use the original parcels.
+  fluid::project<true>(exec, p, iterations, nullptr, spills, material, temperature);
+  move(exec, p, true);
+  fluid::counterflow(exec, p, reserved, material);
+  if (paths) fluid::transport(exec, p, spills, reserved);
+  fluid::diffuse(exec, p, diffusivity, reserved, reserved, per_world);
+  fluid::refresh(exec, p, {.previous = material, .temperature = temperature, .reserved = reserved});
+}
+
+}  // namespace sim

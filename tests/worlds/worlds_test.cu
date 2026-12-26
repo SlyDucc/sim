@@ -1,0 +1,187 @@
+#include <cuda_runtime.h>
+
+#include <algorithm>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "fluids/pipe.cuh"
+#include "replay.h"
+#include "simulation/error.cuh"
+#include "simulation/simulation.cuh"
+#include "worlds/device_worlds.cuh"
+
+namespace {
+
+void check_direct_passes() {
+  constexpr int kCount = 2 * 6 * 6 * 6;
+  struct Inputs {
+    float weight[kCount]{};
+    float rounding[kCount]{};
+    float diffusivity[2]{1, 0};
+    float saturation[2]{0.35f, 0.8f};
+    uint8_t reserved[kCount]{};
+    uint8_t reload[kCount]{};
+    uint8_t active[kCount / 8]{};
+  } extra;
+  const auto grid = sim::make_grid(6, 6, 6, 2);
+  sim::Worlds host(grid, 42);
+  for (int w = 0; w < grid.worlds; ++w) {
+    auto c = host.cells().world(grid, w);
+    for (int i = 0; i < grid.n; ++i) {
+      if (grid.interior(i) && (grid.x(i) + grid.y(i) + grid.z(i)) % 2) c.material[i] = sim::material_id("smoke");
+    }
+    c.material[grid.index(2, 3, 2)] = sim::material_id("sand");
+    c.material[grid.index(3, 3, 3)] = sim::material_id("plant");
+    c.age[grid.index(3, 3, 3)] = 255;
+    c.moisture[grid.index(3, 2, 3)] = 200;
+    extra.reserved[w * grid.n + grid.index(3, 3, 3)] = 1;
+    extra.reload[w * grid.n + grid.index(2 + w, 4, 2)] = 1;
+  }
+  // With just the first world active, the second still has a falling parcel for the powder pass.
+  std::fill_n(extra.active, grid.n / 8, 1);
+  std::fill_n(extra.weight, kCount, 0.125f);
+  host.enable_flow();
+  // Zero pressure removes the platform-specific reciprocal of nonzero pressure support.
+  std::fill_n(host.cells().pressure_pa, kCount, 0.f);
+  std::fill_n(host.cells().displacement, 3 * kCount, 0.25f);
+  host.cells().velocity_m_s[grid.index(2, 2, 2)] = 1;
+  auto other = host;
+  const auto stream = cudaStreamPerThread;
+  sim::DeviceWorlds device(host, stream);
+  auto cpu = host.batch();
+  auto gpu = device.batch();
+  cpu.chem.contract = false;
+  const auto bytes = sim::workspace_bytes(grid, cpu.chem.kinds, true);
+  std::vector<std::byte> scratch(bytes);
+  std::byte* ptr = nullptr;
+  sim::check_cuda(cudaMalloc(&ptr, sizeof(extra) + bytes), "allocate pass inputs");
+  cudaError_t cleanup = cudaSuccess;
+  const auto release = [&cleanup](std::byte* p) noexcept { cleanup = cudaFree(p); };
+  std::unique_ptr<std::byte, decltype(release)> storage(ptr, release);
+  sim::check_cuda(cudaMemcpyAsync(ptr, &extra, sizeof(extra), cudaMemcpyHostToDevice, stream), "upload pass inputs");
+  const auto attach = [](sim::Batch& batch, const Inputs* inputs) {
+    batch.projection = {batch.cells.displacement, batch.cells.velocity_m_s, nullptr, inputs->weight};
+    batch.reserved = inputs->reserved;
+    batch.changed = inputs->reserved;
+    batch.reload = inputs->reload;
+    batch.active_blocks = inputs->active;
+    batch.diffusivity = inputs->diffusivity;
+    batch.saturation = inputs->saturation;
+  };
+  attach(cpu, &extra);
+  attach(gpu, reinterpret_cast<const Inputs*>(ptr));
+  sim::Schedule plan;
+  plan.direct = true;
+  plan.count = 1;
+  plan.iterations = 3;
+  using sim::Operation;
+  for (auto op : {Operation::Move, Operation::Powder, Operation::Diffuse, Operation::Column, Operation::Relax,
+                  Operation::Light, Operation::Age, Operation::Emit, Operation::Refresh, Operation::InitColumn,
+                  Operation::Hydrate, Operation::Project}) {
+    plan.ops[0] = op;
+    if (op == Operation::Project) {
+      plan.iterations = 1;
+      cpu.projection.rounding = extra.rounding;
+      gpu.projection.rounding = reinterpret_cast<Inputs*>(ptr)->rounding;
+    }
+    sim::run_ticks(cpu, plan, scratch);
+    sim::run_ticks_cuda(gpu, plan, {ptr + sizeof(extra), bytes}, stream);
+    device.download(other);
+    for (int w = 0; w < grid.worlds; ++w) {
+      if (replay::digest(host, w) != replay::digest(other, w)) {
+        throw std::runtime_error("Direct CUDA pass differs from CPU at operation " +
+                                 std::to_string(static_cast<int>(op)));
+      }
+    }
+  }
+  storage.reset();
+  sim::check_cuda(cleanup, "free pass inputs");
+}
+
+struct PipeData {
+  static constexpr int kCount = 4 * 6 * 4 * 2;
+  uint8_t material[kCount]{}, gas[kCount]{}, remaining[kCount]{}, used[kCount]{}, next[kCount]{};
+  int32_t sources[kCount]{}, scratch[3 * kCount]{};
+};
+
+void check_pipes() {
+  const auto grid = sim::make_grid(4, 6, 4, 2);
+  const int loop[] = {grid.index(1, 3, 2), grid.index(1, 2, 2), grid.index(1, 1, 2), grid.index(2, 1, 2),
+                      grid.index(2, 2, 2), grid.index(2, 3, 2), grid.index(2, 4, 2), grid.index(1, 4, 2)};
+  PipeData host;
+  for (int base : {0, grid.n}) {
+    for (int i = 0; i < 4; ++i) {
+      host.material[base + loop[i]] = 1;
+      host.gas[base + loop[i + 4]] = 1;
+    }
+    host.remaining[base + loop[0]] = host.remaining[base + loop[3]] = 1;
+  }
+  host.used[grid.n + loop[5]] = 1;
+  PipeData* ptr = nullptr;
+  sim::check_cuda(cudaMalloc(&ptr, sizeof(host)), "allocate pipes");
+  cudaError_t cleanup = cudaSuccess;
+  const auto release = [&cleanup](PipeData* p) noexcept { cleanup = cudaFree(p); };
+  std::unique_ptr<PipeData, decltype(release)> storage(ptr, release);
+  const auto stream = cudaStreamPerThread;
+  sim::check_cuda(cudaMemcpyAsync(ptr, &host, sizeof(host), cudaMemcpyHostToDevice, stream), "upload pipes");
+  sim::find_pipe_cycles_cuda(
+      {grid, ptr->material, ptr->gas, ptr->remaining, ptr->used, ptr->next, ptr->sources, ptr->scratch}, stream);
+  sim::check_cuda(cudaMemcpyAsync(&host, ptr, sizeof(host), cudaMemcpyDeviceToHost, stream), "read pipes");
+  sim::check_cuda(cudaStreamSynchronize(stream), "finish pipe search");
+  storage.reset();
+  sim::check_cuda(cleanup, "free pipes");
+  for (int i = 0; i < 8; ++i) {
+    if (host.sources[loop[i]] != loop[(i + 7) % 8] || host.sources[grid.n + loop[i]] != loop[i])
+      throw std::runtime_error("Incorrect open or blocked pipe path");
+  }
+}
+
+void compare(sim::Worlds worlds, bool golden) {
+  auto other = worlds;
+  auto plan = sim::pass_rates_for_ticks(golden ? 4 : 1);
+  sim::DeviceWorlds first(worlds, cudaStreamPerThread);
+  sim::DeviceWorlds second(worlds, cudaStreamPerThread);
+  first.advance(plan, 128);
+  first.advance(plan, 128);
+  plan.ticks *= 2;
+  second.advance(plan, 64);
+  first.download(worlds);
+  second.download(other);
+  for (int w = 0; w < worlds.grid().worlds; ++w) {
+    const auto result = replay::digest(worlds, w);
+    if (result != replay::digest(other, w) || worlds.ticks()[w] != plan.ticks || other.ticks()[w] != plan.ticks ||
+        (golden && result != replay::kAfterEight[w])) {
+      std::cerr << "World " << w << ", tick " << plan.ticks << ", got " << std::hex << result << '\n';
+      throw std::runtime_error("CUDA replay differs");
+    }
+  }
+}
+
+}  // namespace
+
+int main() {
+  try {
+    replay::check_transport([](sim::Worlds& worlds, sim::Schedule plan) {
+      sim::DeviceWorlds device(worlds, cudaStreamPerThread);
+      device.advance(plan);
+      device.download(worlds);
+    });
+    check_direct_passes();
+    check_pipes();
+    compare(sim::Worlds(sim::make_grid(4, 4, 4, 0)), false);
+    compare(replay::fixture(), true);
+    auto fluid = replay::fixture();
+    fluid.enable_flow();
+    compare(fluid, false);
+    sim::Worlds wide(sim::make_grid(34, 6, 32));
+    wide.cells().material[wide.grid().index(16, 3, 15)] = sim::material_id("water");
+    compare(wide, false);
+    compare(sim::Worlds(sim::make_grid(4, 34, 6)), false);
+  } catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
+}

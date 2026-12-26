@@ -1,0 +1,155 @@
+---
+type: Reference
+title: "Agent interface"
+description: "Defines the native environment calls, state fields, commands, reset modes, and safety checks."
+status: active
+tags:
+  - agents
+  - cuda
+  - reference
+generated:
+  by: human+agent
+  at: "2026-12-26T03:14:15-05:00"
+stale_after: "2027-06-26"
+---
+
+# Agent interface
+
+The [C++ interface](../../src/agents/environment.h) and [CUDA interface](../../src/agents/environment.cuh)
+accept commands and write only the current state.
+A `Frame` holds the world and body arrays. Use `frame.read()` for a read-only view of those same arrays.
+The [example](../../README.md#run-a-world) uses that view to control several agents.
+
+## Calls
+
+| CPU | GPU | Effect |
+| :--- | :--- | :--- |
+| `reset` | `reset_cuda` | Initialize the selected worlds or bodies |
+| `step` | `step_cuda` | Apply commands and write the next frame |
+
+Both calls return `void`. The CPU calls finish before they return.
+The CUDA calls queue work on the supplied stream. Keep the buffers valid until the work finishes.
+The [CUDA client](../../tests/agents/environment_test.cu) shows the order of the device calls.
+
+## State
+
+Let `W` be the number of worlds and `A` the number of agents per world.
+Let `K` be the number of vocal channels. The default is zero.
+The last dimension has stride one. A row belongs to agent `a` of world `w` at index `w * A + a`.
+
+A frame holds the [cell arrays](material-physics.md#storage), bodies, a key, and two clocks per world.
+The key contains two unsigned 32-bit words. The tick and step counters use signed 32-bit integers.
+Both counters wrap after 32 bits.
+
+| Body fields | Shape | Type |
+| :--- | :--- | :--- |
+| `pos` | `[W,A,3]` | `int32` in x, y, z order |
+| `facing` | `[W,A]` | `int32`, values 0 to 3 for +x, +z, -x, -z |
+| `energy`, `health`, `body_temp`, `oxygen` | `[W,A]` | `float32` |
+| `alive`, `grounded` | `[W,A]` | Byte |
+| `signal` | `[W,A,max(1,K)]` | `float32` |
+| `inv_mat`, `inv_age`, `inv_burn`, `inv_has`, `inv_moisture` | `[W,A,inventory_size]` | Byte |
+| `inv_temp` | `[W,A,inventory_size]` | `bfloat16` |
+
+A body's energy is its current reserve. Each agent decides which readings to remember.
+The caller can use `alive` to decide when to reset a world.
+Use the [body parameters](../../src/agents/body_config.inc) to set physical limits and inventory size.
+The library checks dimensions and needs finite parameters.
+Use a valid material catalog with finite starting temperatures and in-range material products.
+
+## Actions
+
+The caller fills three arrays and passes them as [`sim::Actions`](../../src/agents/types.h).
+
+| Field | Shape | Type | Meaning |
+| :--- | :--- | :--- | :--- |
+| `motion` | `[W,A,6]` | `float32` | Turn, forward, strafe, jump, pitch, yaw |
+| `interaction` | `[W,A]` | `uint8` | One `sim::Interaction` code per agent |
+| `signal` | `[W,A,max(1,K)]` | `float32` | Sound at `K=0`, otherwise the vocal channels |
+
+Motion and signal values use the range `[-1,1]`. Sim clamps finite values and replaces nonfinite values with zero.
+A command with all zeros leaves the agent idle. Gravity and other physical effects still apply.
+
+| Motion column | Effect |
+| :--- | :--- |
+| `kTurn` | Turn a quarter turn left or right before moving |
+| `kForward` | Move backward or forward |
+| `kStrafe` | Move left or right |
+| `kJump` | Jump or climb when the value exceeds 0.33 |
+| `kPitch` | Aim down or up |
+| `kYaw` | Aim left or right relative to the new facing |
+
+Turn, movement, and aim use negative and positive directions for values outside `[-0.33,0.33]`.
+The larger absolute movement value wins. A tie chooses the forward axis.
+A nonzero pitch direction with absolute yaw less than `0.25` aims directly up or down.
+A sound channel activates when its absolute value exceeds `0.2`.
+
+| Code | Interaction | Effect |
+| :--- | :--- | :--- |
+| 0 | `None` | Skip the interaction |
+| 1 | `Eat` | Eat an edible target or a held item when the target is empty |
+| 2 | `PickUp` | Move a portable item into an empty inventory slot |
+| 3 | `Place` | Place a held item at an empty site |
+| 4 | `Dig` | Work on the target material until it breaks |
+| 5 | `Push` | Move the target into the empty site beyond it |
+
+Unknown codes act as `None`. Success depends on the current state.
+For example, two agents can request the same item. Sim resolves the requests in a seeded order.
+
+## Ownership
+
+1. Allocate two blocks of `state_bytes(env)` bytes. Use `bind_state` for each block.
+2. Allocate `environment_bytes(env)` bytes for temporary storage. Reuse it for steps and resets.
+3. Use at least four-byte alignment for each block. Keep writable buffers separate from other buffers.
+4. Supply device pointers for all arrays on CUDA. Use `upload_catalog` for host tables.
+5. For separate arrays, set the fields in the views directly. The caller must supply the specified lengths.
+   Sim checks span lengths, alignment, and overlap. A raw pointer contains no allocation length.
+
+The binding calls construct views without moving data.
+Sim checks the inputs before launching work. Invalid sizes and overlapping outputs cause `std::invalid_argument`.
+See [stream safety](cuda-memory-and-safety.md) for asynchronous errors.
+
+## Reset
+
+`reset(env, state, options, workspace)` changes only the selected worlds.
+An empty selection includes all worlds. Otherwise supply a byte per world. A nonzero byte chooses that world.
+
+| Mode | Cells | Tick |
+| :--- | :--- | :--- |
+| `Fresh` | Air inside the shell, default temperatures, fields at rest | Zero |
+| `UseCells` | Keep the supplied valid cells, including any fluid fields | Zero |
+| `BodiesOnly` | Keep the current cells | Keep the current tick |
+
+A fresh fluid world starts with pressure from its columns and zero motion.
+Only this mode needs reset workspace. Use `reset_bytes(env)` for a reset without a step.
+Each selected world starts at step zero with empty inventories and zero signals.
+The key is split number one of `{0, first_seed + w}`. The optional `seeds[W]` supplies both words per world.
+
+By default, Sim places agents at evenly spaced passable sites on the interior floor.
+Supply `spawn[W,A,3]` to choose interior positions, including positions in blocked cells.
+If placement fails, the world starts with dead agents at a safe position.
+
+## Step
+
+`step(env, input.read(), actions, output, substeps, workspace)` uses separate input and output frames.
+The world key splits into the next key, the action key, and the physics key.
+Sim uses the action key to order conflicts. Each world resolves its own conflicts.
+
+Sim copies the input frame into the output buffers and applies each command once.
+It runs the requested number of ticks, then updates burial, damage, oxygen, energy, and health.
+Zero ticks still give one action and body update. The caller swaps the frames for the next step.
+The optional `StepOptions` sets the pass schedule clock and residue.
+See [worlds and schedules](material-physics.md) for pass rates.
+
+## Verification scope
+
+The [native tests](../../tests/agents/environment_test.cpp) check reset coverage, retained worlds, and buffer isolation.
+The [action test](../../tests/agents/action_domain_test.cpp) checks every binary32 encoding.
+The [CUDA test](../../tests/agents/action_domain_test.cu) checks the same domain on the device.
+The optional [Z3 checks](../../tests/agents/contract_proofs.cpp) cover the index bounds and reset placement.
+They also check that movement blocks are disjoint and paired moves preserve the eight parcels in a block.
+
+The [transport tests](../../tests/worlds/replay.h) compare parcels before and after 17 closed movement or flow ticks.
+Reactions, eating, growth, and contact with the boundary can change the amount of a material or its energy.
+The checks do not establish conservation for arbitrary catalogs or prove every kernel correct.
+See [replay criteria](determinism-and-parity.md) for comparisons with the original agents.

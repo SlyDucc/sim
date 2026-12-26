@@ -1,0 +1,12 @@
+// One row per material. Color stores three bytes per row.
+SIM_BODY_TABLE(uint8_t, color, rgb)
+SIM_BODY_TABLE(float, mass, material)
+SIM_BODY_TABLE(float, hardness, material)
+SIM_BODY_TABLE(uint8_t, dig_steps, material)
+SIM_BODY_TABLE(float, dig_cost, material)
+SIM_BODY_TABLE(uint8_t, edible, material)
+SIM_BODY_TABLE(uint8_t, submerges, material)
+SIM_BODY_TABLE(float, energy, material)
+SIM_BODY_TABLE(float, toxicity, material)
+SIM_BODY_TABLE(float, damage, material)
+SIM_BODY_TABLE(uint8_t, carryable, material)

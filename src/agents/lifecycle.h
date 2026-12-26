@@ -1,0 +1,104 @@
+#pragma once
+
+#include "agents/actions.h"
+#include "agents/reset.h"
+
+namespace sim::agents {
+
+SIM_HD inline void copy_body(ReadBodies src, Bodies dst, const BodyConfig& cfg, int a) {
+  for (int i = 3 * a; i < 3 * (a + 1); ++i) dst.pos[i] = src.pos[i];
+  dst.facing[a] = src.facing[a];
+  dst.energy[a] = src.energy[a];
+  dst.health[a] = src.health[a];
+  dst.body_temp[a] = src.body_temp[a];
+  dst.grounded[a] = src.grounded[a];
+  dst.alive[a] = src.alive[a];
+  dst.oxygen[a] = src.oxygen[a];
+  for (int i = a * cfg.inventory_size; i < (a + 1) * cfg.inventory_size; ++i) {
+    dst.inv_mat[i] = src.inv_mat[i];
+    dst.inv_temp[i] = src.inv_temp[i];
+    dst.inv_age[i] = src.inv_age[i];
+    dst.inv_burn[i] = src.inv_burn[i];
+    dst.inv_has[i] = src.inv_has[i];
+    dst.inv_moisture[i] = src.inv_moisture[i];
+  }
+  for (int i = a * cfg.signal_width(); i < (a + 1) * cfg.signal_width(); ++i) dst.signal[i] = src.signal[i];
+}
+
+template <class Exec>
+void copy_cells(const Exec& exec, Grid g, ReadCells input, Cells output) {
+  exec.each("copy cells", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
+    const auto src = input.world(g, w);
+    const auto dst = output.world(g, w);
+    dst.store(i, src.load(i));
+    dst.light[i] = src.light[i];
+    dst.dig_progress[i] = src.dig_progress[i];
+    if (i < g.n / 8) {
+      dst.odor[i] = src.odor[i];
+      dst.sound[i] = src.sound[i];
+    }
+    if (!src.pressure_pa) return;
+    dst.pressure_pa[i] = src.pressure_pa[i];
+    for (int a = 0; a < 3; ++a) {
+      const size_t face = static_cast<size_t>(a) * g.n + i;
+      dst.velocity_m_s[face] = src.velocity_m_s[face];
+      dst.displacement[face] = src.displacement[face];
+    }
+    if (i < g.n - g.nx * g.nz) {
+      dst.exchange_m_s[i] = src.exchange_m_s[i];
+      dst.exchange_displacement[i] = src.exchange_displacement[i];
+    }
+  });
+}
+
+template <class Exec>
+void act(const Exec& exec, const Environment& env, ReadFrame input, Actions actions, Frame output, int substeps,
+         const Workspace& ws) {
+  const auto g = env.grid;
+  const auto* motion = actions.motion.data();
+  const auto* interaction = actions.interaction.data();
+  const auto* signal = actions.signal.data();
+  auto* scratch = ws.scratch;
+  auto* keys = ws.physics_keys;
+  auto* phases = ws.phases;
+  copy_cells(exec, g, input.cells, output.cells);
+  exec.each("resolve actions", g.worlds, 1, [=] SIM_DEVICE(int w, int) {
+    const auto scene = world(env, output, w);
+    const auto before = input.bodies.world(w, env.agents, env.body);
+    for (int i = 0; i < env.agents; ++i) copy_body(before, scene.bodies, env.body, i);
+    const auto key = input.keys[w];
+    const size_t start = static_cast<size_t>(w) * env.agents;
+    apply_actions(scene, motion + start * kMotionWidth, interaction + start, signal + start * env.body.signal_width(),
+                  split(key, 1), scratch + start);
+    if (phases) phases[w].active = true;
+    keys[w] = split(key, 2);
+    output.keys[w] = split(key, 0);
+    output.tick[w] = static_cast<int32_t>(static_cast<uint32_t>(input.tick[w]) + substeps);
+    output.step[w] = static_cast<int32_t>(static_cast<uint32_t>(input.step[w]) + 1);
+  });
+  if (env.flow) {
+    fluid::refresh(exec, Pass{g, output.cells, env.chem, {}, phases}, fluid::Changes{input.cells.material});
+  }
+}
+
+template <class Exec>
+void step_batch(const Exec& exec, const Environment& env, ReadFrame input, Actions actions, Frame output, int substeps,
+                std::span<std::byte> workspace, const StepOptions& options) {
+  const auto ws = check_step(env, input, actions, output, substeps, workspace, options);
+  if (!env.grid.worlds) return;
+  act(exec, env, input, actions, output, substeps, ws);
+  auto schedule = env.use_pass_rates ? pass_rates_for_ticks(substeps) : Schedule{};
+  schedule.ticks = substeps;
+  schedule.residue = options.rate_residue;
+  if (env.flow) schedule.ops[0] = Operation::Flow;
+  const auto* rate_tick = options.rate_tick.empty() ? nullptr : options.rate_tick.data();
+  exec.run(Batch{env.grid, output.cells, env.chem, ws.physics_keys, input.tick, rate_tick}, schedule, ws.physics);
+
+  auto* scratch = ws.scratch;
+  exec.each("settle bodies", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
+    const size_t start = static_cast<size_t>(w) * env.agents;
+    settle(world(env, output, w), scratch + start);
+  });
+}
+
+}  // namespace sim::agents

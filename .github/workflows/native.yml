@@ -1,0 +1,35 @@
+name: Native checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cpu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libz3-dev
+      - run: scripts/build_cpp.sh -DSIM_VERIFY_CONTRACTS=ON
+      - run: scripts/check_install.sh cpp
+
+  cuda:
+    if: >-
+      vars.CUDA_RUNNER != '' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ vars.CUDA_RUNNER || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/setup_cuda.sh
+      - run: scripts/build_cuda.sh --fresh -DSIM_CUDA_SANITIZERS=ON -DCMAKE_BUILD_TYPE=Release
+      - run: scripts/check_install.sh cuda

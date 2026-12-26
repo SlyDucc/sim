@@ -1,0 +1,94 @@
+#include "movement/movement.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+
+namespace {
+
+struct Serial {
+  template <class Fn>
+  void each(const char*, int worlds, int count, const Fn& fn) const {
+    for (int w = 0; w < worlds; ++w) {
+      for (int i = 0; i < count; ++i) fn(w, i);
+    }
+  }
+};
+
+enum Material : uint8_t { kAir, kWall, kWater, kSand, kGlass, kRock };
+
+}  // namespace
+
+int main() {
+  // Expected changes from the JAX reference, CPU JAX 0.12.1, seed 44 and phase 0.
+  constexpr int kSize = 14 * 36 * 8;
+  const sim::Grid grid{14, 36, 8, kSize, 1};
+  const int8_t state[] = {sim::kGas, sim::kSolid, sim::kLiquid, sim::kPowder, sim::kSolid, sim::kSolid};
+  const float density[] = {1, 4000, 1000, 2000, 3000, 2500};
+  const int32_t span[] = {0, 1000, 0, 0, 3, 0};
+  const int8_t unsupported[] = {0, 0, 0, 0, sim::kBreak, sim::kFall};
+  const int32_t product[] = {-1, -1, -1, -1, kWater, -1};
+  const float spread[] = {0, 0, 1, 0, 0, 0};
+  uint8_t rank[] = {0, 255, 2, 3, 255, 255};
+  sim::Chemistry chemistry{};
+  chemistry.kinds = 6;
+  chemistry.state = state;
+  chemistry.density = density;
+  chemistry.span = span;
+  chemistry.unsupported = unsupported;
+  chemistry.break_into = product;
+  chemistry.spread_chance = spread;
+
+  alignas(16) std::array<std::byte, sizeof(float) * 4 * kSize> scratch{};
+  std::array<uint8_t, kSize> material{}, age{}, burn{}, moisture{};
+  std::array<int8_t, kSize> charge{};
+  std::array<uint16_t, kSize> temp{}, light{};
+  std::array<uint16_t, kSize / 8> odor{}, sound{};
+  temp.fill(sim::to_bf16(20));
+  const sim::Cells cells{material.data(), temp.data(), charge.data(), burn.data(), age.data(),
+                         light.data(),    odor.data(), sound.data(),  nullptr,     moisture.data()};
+  const sim::Key key{0, 44};
+  const sim::Phase phase{key, {sim::split(key, 0), sim::split(key, 1)}, 0, true};
+  const sim::Pass pass{grid, cells, chemistry, {scratch.data(), kSize * sizeof(float)}, &phase, {rank}};
+  for (const bool powders : {false, true}) {
+    material.fill(kWall);
+    for (int z : {2, 4}) {
+      const int drop = z == 2 ? 10 : 11;
+      material[grid.index(2, 2, z)] = kWater;
+      for (int x = 3; x <= drop; ++x) material[grid.index(x, 2, z)] = kAir;
+      material[grid.index(drop, 1, z)] = kAir;
+    }
+    for (int y : {5, 35}) {
+      material[grid.index(6, y, 6)] = kSand;
+      material[grid.index(6, y - 1, 6)] = kAir;
+    }
+    sim::move(Serial{}, pass, powders);
+    if (material[grid.index(3, 2, 2)] != (powders ? kAir : kWater) || material[grid.index(2, 2, 4)] != kWater ||
+        material[grid.index(6, 4, 6)] != kSand || material[grid.index(6, 34, 6)] != (powders ? kAir : kSand)) {
+      std::cerr << "Drop reach or powder shell changed. Powder mode " << powders << '\n';
+      return 1;
+    }
+  }
+
+  // Both the hanging support path and the falling run cross the boundary between words.
+  material.fill(kAir);
+  for (int i = 0; i < kSize; ++i) age[i] = grid.y(i);
+  material[grid.index(9, 29, 4)] = kGlass;
+  for (int y = 30; y <= 33; ++y) material[grid.index(9, y, 4)] = kRock;
+  for (int x = 0; x <= 4; ++x) material[grid.index(x, 32, 2)] = kGlass;
+  for (int x : {2, 3}) material[grid.index(x, 31, 2)] = kGlass;
+  sim::support(Serial{}, pass);
+  if (material[grid.index(2, 31, 2)] != kGlass || material[grid.index(3, 31, 2)] != kWater ||
+      material[grid.index(3, 32, 2)] != kGlass || material[grid.index(4, 32, 2)] != kWater) {
+    std::cerr << "Support span changed across row 32\n";
+    return 1;
+  }
+  for (int y = 29; y <= 33; ++y) {
+    const int i = grid.index(9, y, 4);
+    if (material[i] != (y == 33 ? kWater : kRock) || age[i] != (y == 33 ? 0 : y + 1)) {
+      std::cerr << "Break product or payload displacement changed at row " << y << '\n';
+      return 1;
+    }
+  }
+}

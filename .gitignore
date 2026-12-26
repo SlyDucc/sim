@@ -1,0 +1,40 @@
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+secrets/
+
+# Local vendor checkouts and run outputs
+vendor/
+experiments/**/out/
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local agent configuration
+.claude/
+
+# C and C++ build output
+build/
+*.o
+*.a
+*.so
+compile_commands.json
+
+# CUDA compiler output and profiler reports
+*.ptx
+*.cubin
+*.fatbin
+*.nsys-rep
+*.ncu-rep
+
+# Simulation output
+/experiments/results/
+/checkpoints/
+/runs/

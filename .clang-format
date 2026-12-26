@@ -1,0 +1,9 @@
+# Google C++ style with a 120-column limit (docs/adr/0002-source-layout-and-code-style.md).
+BasedOnStyle: Google
+Language: Cpp
+Standard: c++20
+ColumnLimit: 120
+---
+Language: C
+BasedOnStyle: Google
+ColumnLimit: 120

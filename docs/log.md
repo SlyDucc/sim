@@ -1,0 +1,41 @@
+# Knowledge bundle log
+
+This file records chronological updates to the `docs/` Open Knowledge Format (`OKF` v0.2) bundle.
+
+## 2026-12-25
+
+- Created the repository from the general project template.
+- Added the `MADR` template and decisions on documentation and code style.
+- Set up Vale with ASD-STE100, Google style rules, and the `Project` vocabulary.
+- Added the [C++ and CUDA style guide](reference/cuda-style-guide.md) and GPU checks.
+- Documented the separate CPU and GPU builds in the [architecture overview](explanation/architecture-overview.md).
+- Added [determinism and parity](reference/determinism-and-parity.md) with a reaction draw checksum.
+- Added [CUDA memory and safety](reference/cuda-memory-and-safety.md) and four sanitizer tests.
+- Added [performance and benchmarking](reference/performance-and-benchmarking.md) for paired comparisons.
+- Documented [local CUDA setup and GPU checks](../README.md#cuda).
+- Added [ADR 0003](adr/0003-native-material-physics.md) and its [index entry](adr/index.md) for native physics.
+- Documented the engine targets and data flow in the [architecture overview](explanation/architecture-overview.md).
+- Added the [material interface](reference/material-physics.md) to the [reference index](reference/index.md).
+- Updated [GPU checks](reference/cuda-memory-and-safety.md) to include complete physics ticks.
+- Linked the [benchmark](reference/performance-and-benchmarking.md) to its runner.
+- Added shared pass scheduling and field layouts to the [architecture overview](explanation/architecture-overview.md).
+
+## 2026-12-26
+
+- Documented the native CMake targets, package tests, and C++ client in the [README](../README.md).
+- Updated the [agent notes](../AGENTS.md) and [tutorial](tutorials/getting-started.md) for the standalone builds.
+- Grouped features in [ADR 0002](adr/0002-source-layout-and-code-style.md) and updated the [index](adr/index.md).
+- Recorded the native boundary in [ADR 0003](adr/0003-native-material-physics.md).
+- Updated the [architecture](explanation/architecture-overview.md) and [field guide](reference/material-physics.md).
+- Linked [replays](reference/determinism-and-parity.md) and [benchmarks](reference/performance-and-benchmarking.md).
+- Updated the [CUDA guide](reference/cuda-style-guide.md) and [safety checks](reference/cuda-memory-and-safety.md).
+- Added the [agent interface](reference/agent-interface.md) to the [reference index](reference/index.md).
+- Updated the [README](../README.md), [agent notes](../AGENTS.md), and [decision](adr/0003-native-material-physics.md).
+- Described [data flow](explanation/architecture-overview.md) and [physics calls](reference/material-physics.md).
+- Recorded [precision](reference/determinism-and-parity.md) and [device checks](reference/cuda-memory-and-safety.md).
+- Documented the [agent verification scope](reference/agent-interface.md#verification-scope).
+- Added [transport checks](reference/agent-interface.md#verification-scope) for complete parcels in each world.
+- Listed the Z3 checks in the [automated tests](../README.md#verification).
+- Updated [ADR 0003](adr/0003-native-material-physics.md) and the [architecture](explanation/architecture-overview.md).
+- Specified commands and frames in the [agent interface](reference/agent-interface.md) and [index](reference/index.md).
+- Revised the [C++ example](../README.md#run-a-world) and [replay checks](reference/determinism-and-parity.md).
