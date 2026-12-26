@@ -30,6 +30,7 @@ struct Changes {
   const uint8_t* reserved{};
   const uint8_t* changed{};
   const uint8_t* reload{};
+  bool compare_density{};
 
   SIM_HD bool edited(const Cells& c, int base, int i) const {
     return changed ? changed[base + i] : !previous || c.material[i] != previous[base + i];
@@ -39,9 +40,15 @@ struct Changes {
     return reserved ? interior && reserved[base + i] : edited(c, base, i);
   }
 
-  SIM_HD bool rebuild(const Cells& c, int base, int i) const {
+  SIM_HD bool rebuild(const Cells& c, int base, int i, const Chemistry& chem, float density) const {
     if (reload) return reload[base + i];
-    return edited(c, base, i) || (temperature && from_bf16(c.temp[i]) != from_bf16(temperature[base + i]));
+    if (edited(c, base, i)) return true;
+    if (!temperature) return false;
+    const auto before = temperature[base + i];
+    if (!compare_density) return from_bf16(c.temp[i]) != from_bf16(before);
+    const auto material = c.material[i];
+    return before != c.temp[i] && chem.state[chem.id(material)] == kGas &&
+           chem.effective_density(material, before) != density;
   }
 };
 
@@ -71,7 +78,7 @@ void refresh(const Exec& exec, Pass p, Changes changes) {
       const float head = ceiling && p.chem.state[p.chem.id(c.material[i])] == kGas ? mass * (g.ny - 2 - y) : 0.f;
       load = mass > 0 ? load + mass + head : 0.f;
       ceiling = rho == 0;
-      dirty = changes.rebuild(c, base, i) || (mass > 0 && dirty);
+      dirty = changes.rebuild(c, base, i, p.chem, rho) || (mass > 0 && dirty);
       if (dirty) c.pressure_pa[i] = load - 0.5f * mass;
       const bool reset = changes.reset(c, base, i, interior);
       const bool neighbor[] = {changes.reset(c, base, i + dx, x < g.nx - 2 && inside_y && inside_z), above,

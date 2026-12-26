@@ -77,7 +77,9 @@ void act(const Exec& exec, const Environment& env, ReadFrame input, Actions acti
     output.step[w] = static_cast<int32_t>(static_cast<uint32_t>(input.step[w]) + 1);
   });
   if (env.flow) {
-    fluid::refresh(exec, Pass{g, output.cells, env.chem, {}, phases}, fluid::Changes{input.cells.material});
+    // Two actions can replace air with air of a different density without closing any faces.
+    fluid::refresh(exec, Pass{g, output.cells, env.chem, {}, phases},
+                   {.previous = input.cells.material, .temperature = input.cells.temp, .compare_density = true});
   }
 }
 

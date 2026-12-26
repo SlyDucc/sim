@@ -58,3 +58,4 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Defined [pressure relaxation checks](reference/physics-verification.md#pressure-relaxation) and their limits.
 - Recorded the [bfloat16 rounding limits](reference/physics-verification.md#storage-precision) and device checks.
 - Documented the [pressure comparison](reference/performance-and-benchmarking.md#pressure-accuracy).
+- Explained how [agent commands](reference/agent-interface.md#step) affect gas pressure and motion.
