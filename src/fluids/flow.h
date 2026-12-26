@@ -109,7 +109,7 @@ void relax(const Exec& exec, Pass p, int iterations, FaceBuffers<T> faces, const
       if (!p.active(w)) return;
       const int idx = w * g.n + i;
       const float pressure = current[idx];
-      if (!g.interior(i) || weight[idx] == 0) {
+      if ((!step && !g.interior(i)) || weight[idx] == 0) {
         next[idx] = pressure;
         return;
       }
