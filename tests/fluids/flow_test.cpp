@@ -101,16 +101,26 @@ int main() {
 
   float response[3 * kVolume]{}, predicted[3 * kVolume]{}, weight[kVolume]{}, rounding[kVolume]{};
   const int center = kGrid.index(2, 2, 2);
-  predicted[center] = 3.f;
-  weight[center] = 1.f / 3.f;
-  pressure[center] = 1.f;
-  sim::fluid::solve(host, p, 1, {response, predicted, nullptr, weight});
-  const float single = pressure[center];
-  pressure[center] = 1.f;
-  sim::fluid::solve(host, p, 1, {response, predicted, nullptr, weight, rounding});
-  if (single != 0.f || pressure[center] != single) {
-    std::cerr << "Single sweep pressure " << single << " differs from the zero-correction solve " << pressure[center]
-              << '\n';
-    return 1;
+  const int shell = kGrid.index(2, 0, 2);
+  predicted[center] = predicted[shell] = 3.f;
+  weight[center] = weight[shell] = 1.f / 3.f;
+  for (int sweeps : {0, 1, 2, 3}) {
+    for (bool with_rounding : {false, true}) {
+      pressure[center] = 1.f;
+      pressure[shell] = 7.f;
+      rounding[center] = 0.f;
+      rounding[shell] = 0.25f;
+      sim::fluid::solve(host, p, sweeps, {response, predicted, nullptr, weight, with_rounding ? rounding : nullptr});
+      if (pressure[center] != 1.f - sweeps || pressure[shell] != 7.f || (with_rounding && rounding[shell] != 0.25f)) {
+        std::cerr << "Wrong standalone pressure at sweep " << sweeps << ", center " << pressure[center] << ", shell "
+                  << pressure[shell] << ", shell residual " << rounding[shell] << '\n';
+        return 1;
+      }
+    }
+    sim::project_velocity(host, p, sweeps);
+    if (pressure[shell] != 0.f) {
+      std::cerr << "Projected shell pressure at sweep " << sweeps << " is " << pressure[shell] << '\n';
+      return 1;
+    }
   }
 }

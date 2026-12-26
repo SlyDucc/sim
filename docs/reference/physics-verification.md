@@ -88,6 +88,23 @@ The checks cover specific rules. They do not establish that every call uses vali
 The [native tests](agent-interface.md#verification-scope) exercise complete calls.
 Run them on the GPU to test device code, stream ordering, and memory access.
 
+## Pressure relaxation
+
+The [projection pass](../../src/fluids/flow.h) sets the weight to zero on the shell.
+The solver reuses that weight to skip neighbor reads on every sweep.
+Standalone pressure systems can supply arbitrary weights. The solver checks the boundary first for those calls.
+
+[Lean](../../proofs/Relaxation.lean) proves the old and new conditions give the same result for any number of sweeps.
+It assumes zero shell weights for projection and the same update of pressure and rounding bits.
+For each axis, it proves that both neighbor addresses of an active site stay in the field.
+This assumes valid row-major strides and an interior coordinate on that axis.
+
+[ESBMC](../../tests/fluids/relaxation_proof.cpp) checks one sweep at any shell site of a `4×4×4` grid.
+It tests finite incoming pressure and arbitrary standalone weights. The test omits face buffers to catch any face read.
+Both projection paths must set the weight and pressure to zero for a solid or liquid shell site.
+This check covers one active world and a positive finite tick duration.
+The [flow test](../../tests/fluids/flow_test.cpp) runs the native solver on the whole grid.
+
 ## Order of checks
 
 1. Specify the invariant, valid inputs, and operations that can change the quantity.

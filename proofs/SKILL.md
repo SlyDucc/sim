@@ -1,12 +1,12 @@
 ---
 name: physics-contracts
-description: Check changes to floor placement, motion controls, block movement, parcel exchange, and fluid cycles.
+description: Check placement, actions, movement, parcel exchange, fluid cycles, and pressure sweeps.
 ---
 
 # Physics contracts
 
 Compare the proposed changes with the [coverage and assumptions](../docs/reference/physics-verification.md).
-The last source review used `9d5f1b5e06ef60b7529650f71349a9db4318b5c5`.
+The last source review used `f3950c88f603c68c928db3db9048cabe94538784`.
 
 | Source under `src/` | Functions | Checks |
 | :--- | :--- | :--- |
@@ -15,6 +15,11 @@ The last source review used `9d5f1b5e06ef60b7529650f71349a9db4318b5c5`.
 | `movement/movement.h` | `Block::index`, `Block::resolve`, `slide_path` | `owner`, `resolve`, and `slide` proofs |
 | `movement/movement.h`, `worlds/state.h` | `exchange`, `load`, `store` | `Transport.lean`, `exchange_proof.cpp` |
 | `fluids/flow.h` | `owns_cycle` | `cycle_proof.cpp` |
+| `fluids/flow.h` | `project`, `solve`, `relax` | `Relaxation.lean`, `relaxation_proof.cpp` |
+
+For pressure checks, `ShellSite::each` uses the array length of the pass name as a template parameter.
+ESBMC 8.9 can otherwise merge different lambdas in `project` into one callback.
+After a pass change, break each projected weight assignment in a scratch copy to check that each stage runs.
 
 1. Run `scripts/setup_proofs.sh` once on Linux x86-64. Run `scripts/check_proofs.sh` at the repository root.
 2. Run `scripts/build_cpp.sh -DSIM_VERIFY_CONTRACTS=ON` with Z3. Follow the CUDA checks in the README.
