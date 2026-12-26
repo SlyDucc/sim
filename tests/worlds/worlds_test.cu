@@ -164,7 +164,7 @@ void compare(sim::Worlds worlds, bool golden) {
 
 int main() {
   try {
-    replay::check_transport([](sim::Worlds& worlds, sim::Schedule plan) {
+    replay::check_worlds([](sim::Worlds& worlds, sim::Schedule plan) {
       sim::DeviceWorlds device(worlds, cudaStreamPerThread);
       device.advance(plan);
       device.download(worlds);

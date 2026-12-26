@@ -31,8 +31,7 @@ enum class Operation : uint8_t {
 };
 
 inline constexpr int kMaxPasses = 16;
-// XLA CPU in JAX 0.12.1 starts rounding the pressure reduction separately at 4096 outputs.
-inline constexpr int kSeparatePressureRounding = 4096;
+
 struct Schedule {
   int ticks = 1;
   int residue = -1;     // Unknown at compile time.
@@ -44,7 +43,6 @@ struct Schedule {
                                Operation::Heat, Operation::Fire,    Operation::Charge,
                                Operation::Life, Operation::Fields,  Operation::Moisture};
   int rates[kMaxPasses] = {1, 1, 1, 1, 1, 1, 1, 1, 1};
-  bool contract_first_pressure = false;
 };
 
 // The caller owns contiguous buffers for the duration of the run. Each world

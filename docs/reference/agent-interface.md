@@ -9,7 +9,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T03:14:15-05:00"
+  at: "2026-12-26T13:02:00-05:00"
 stale_after: "2027-06-26"
 ---
 
@@ -152,4 +152,4 @@ They also check that movement blocks are disjoint and paired moves preserve the 
 The [transport tests](../../tests/worlds/replay.h) compare parcels before and after 17 closed movement or flow ticks.
 Reactions, eating, growth, and contact with the boundary can change the amount of a material or its energy.
 The checks do not establish conservation for arbitrary catalogs or prove every kernel correct.
-See [replay criteria](determinism-and-parity.md) for comparisons with the original agents.
+See [replay criteria](determinism-and-parity.md) for checks across devices and batch sizes.

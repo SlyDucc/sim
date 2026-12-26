@@ -39,3 +39,7 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Updated [ADR 0003](adr/0003-native-material-physics.md) and the [architecture](explanation/architecture-overview.md).
 - Specified commands and frames in the [agent interface](reference/agent-interface.md) and [index](reference/index.md).
 - Revised the [C++ example](../README.md#run-a-world) and [replay checks](reference/determinism-and-parity.md).
+- Updated the [README](../README.md) and [agent notes](../AGENTS.md) to check the physical rules on both devices.
+- Described [diagonal paths and pressure](reference/material-physics.md) and [replay](reference/determinism-and-parity.md).
+- Linked [agent checks](reference/agent-interface.md) and [CUDA checks](reference/cuda-style-guide.md) to those criteria.
+- Clarified how to [compare timings after a physics change](reference/performance-and-benchmarking.md).

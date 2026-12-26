@@ -191,7 +191,6 @@ struct Chemistry {
 #undef SIM_TABLE
 
   bool contract = true;
-  bool contract_reductions = true;
   bool x64_draws = false;
 
   SIM_HD float multiply_add(float a, float b, float c) const {
@@ -202,10 +201,6 @@ struct Chemistry {
     if (contract) return fmaf(a, b, c);
     return a * b + c;
 #endif
-  }
-
-  SIM_HD float scale_reduction(float weight, float sum, float offset) const {
-    return contract_reductions ? multiply_add(weight, sum, offset) : weight * sum + offset;
   }
 
   SIM_HD int id(uint8_t m) const { return m < kinds ? m : kinds - 1; }

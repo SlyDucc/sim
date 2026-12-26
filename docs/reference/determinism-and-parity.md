@@ -1,30 +1,42 @@
 ---
 type: Reference
 title: "Determinism and parity"
-description: "Defines the JAX reference, random draws, and matching criteria for native passes."
+description: "Defines the physical checks, native replay criteria, and random draws for each world."
 status: active
 tags:
-  - jax
+  - physics
   - determinism
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T03:14:15-05:00"
+  at: "2026-12-26T13:02:00-05:00"
 stale_after: "2027-06-26"
 ---
 
 # Determinism and parity
 
-A port has parity when it reproduces the reference results for the same inputs.
-Determinism means repeated runs of one implementation give the same result.
-A deterministic kernel can still disagree with JAX.
+The [physical rules](material-physics.md) and [state and action contract](agent-interface.md) define correct behavior.
+Test both implementations against those rules. Two implementations can agree on the same bug.
 
-## Reference inputs
+## What to check
 
-Use the [agent replay suite](https://github.com/SlyDucc/bruh/tree/main/tests/sim) for comparisons with JAX.
-Sim tests use fixture values and need no external checkout.
+- Give closed and open paths the same inputs. Check where material can move and which fields travel with it.
+- Check that a closed movement pass preserves the complete set of parcels in each world.
+- Replay the same commands twice. On one device with the same build and precision, compare every frame byte for byte.
+- Run each world alone, in a batch, and after a batch reorder. Keep its key, configuration, and clocks fixed.
+- Compare the C++ and CUDA results on identical inputs. Check decisions even when floating-point values differ.
 
-Record the physics commit, material catalog, JAX and `jaxlib` versions, backend, and precision flags.
+When a test exposes a bug, keep a small case that fails with the old rule and passes with the correction.
+For example, the [movement tests](../../tests/worlds/replay.h) check both sides of a solid corner.
+The [fluid test](../../tests/worlds/replay.h) checks that other worlds cannot change the pressure.
+
+Historical JAX runs help locate changes to a port. They can contain errors.
+Use the [agent tests](https://github.com/SlyDucc/bruh/tree/main/tests/sim) to check the application separately.
+Sim needs no external checkout or JAX runtime.
+
+## Replay inputs
+
+Record the Sim revision, material catalog, backend, and precision flags.
 Keep the initial cell fields, agent state, world identities, tick, pass order, and rates identical.
 Include shapes, axis order, and data types. Record the random generator, key derivation, and draw order.
 
@@ -50,7 +62,7 @@ The reference checksum for the 64 samples is
 `14bceb70d3b65a180df5b06fdfeb231955a130e86b39a8dae783a597bdf359a7`.
 
 The checksum covers the little-endian float32 values in row-major order.
-Use those values as inputs to both passes first. Then compare the native generator with the reference draws.
+Use those values as inputs to both passes first. Then check the generator against the recorded draws.
 This separates errors in random number generation from errors in reaction selection.
 
 ## Matching criteria
@@ -81,11 +93,11 @@ Keep large traces under `experiments/results/`. Keep a small reproducer with the
 
 ## Agent precision
 
-Check the [agent interface](agent-interface.md) on the same device as the reference.
+Check the [agent interface](agent-interface.md) on the same device for each replay.
 Record motion, interaction, and signal arrays before each call.
 If commands differ, compare how the client reads the previous frame and chooses its commands.
 
-The reference can change the rounding order for sound channels or body temperature.
+Different builds can change the rounding order for sound channels or body temperature.
 Compare floating-point fields before testing commands near a threshold.
 Keep the group size, compiler options, and hardware in the report.
 An exact match for one workload does not establish a match for every controller or batch size.

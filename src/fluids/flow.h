@@ -101,7 +101,7 @@ struct FaceBuffers {
 
 template <class Exec, class T>
 void relax(const Exec& exec, Pass p, int iterations, FaceBuffers<T> faces, const float* step, const float* weight,
-           float* rounding, float* current, float* next, bool carry = false) {
+           float* rounding, float* current, float* next) {
   const auto g = p.grid;
   // One writer per cell. Recompute the shared face corrections to avoid an extra grid per iteration.
   for (int k = 0; k < iterations; ++k) {
@@ -122,10 +122,8 @@ void relax(const Exec& exec, Pass p, int iterations, FaceBuffers<T> faces, const
         const float outgoing = faces.correct(p.chem, f, pressure - current[idx + stride], dt);
         imbalance += incoming - outgoing;
       }
-      const float increment = p.chem.scale_reduction(weight[idx], imbalance, -rounding[idx]);
-      // XLA eliminates the carried rounding term for a single relaxation.
-      const float updated =
-          iterations == 1 && !carry ? p.chem.scale_reduction(weight[idx], imbalance, pressure) : pressure + increment;
+      const float increment = p.chem.multiply_add(weight[idx], imbalance, -rounding[idx]);
+      const float updated = pressure + increment;
       next[idx] = updated;
       rounding[idx] = (updated - pressure) - increment;
     });
@@ -148,7 +146,7 @@ void solve(const Exec& exec, Pass p, int iterations, Projection system) {
     if (!system.rounding) rounding[j] = 0;
     current[j] = p.cells.pressure_pa[j];
   });
-  relax(exec, p, iterations, faces, nullptr, system.weight, rounding, current, next, system.rounding != nullptr);
+  relax(exec, p, iterations, faces, nullptr, system.weight, rounding, current, next);
 }
 
 SIM_HD inline float shear_weight(const Cells& c, const Chemistry& chem, int i, float rho) {

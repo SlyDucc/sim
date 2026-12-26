@@ -98,4 +98,19 @@ int main() {
     std::cerr << "An open branch must not overwrite a cycle\n";
     return 1;
   }
+
+  float response[3 * kVolume]{}, predicted[3 * kVolume]{}, weight[kVolume]{}, rounding[kVolume]{};
+  const int center = kGrid.index(2, 2, 2);
+  predicted[center] = 3.f;
+  weight[center] = 1.f / 3.f;
+  pressure[center] = 1.f;
+  sim::fluid::solve(host, p, 1, {response, predicted, nullptr, weight});
+  const float single = pressure[center];
+  pressure[center] = 1.f;
+  sim::fluid::solve(host, p, 1, {response, predicted, nullptr, weight, rounding});
+  if (single != 0.f || pressure[center] != single) {
+    std::cerr << "Single sweep pressure " << single << " differs from the zero-correction solve " << pressure[center]
+              << '\n';
+    return 1;
+  }
 }

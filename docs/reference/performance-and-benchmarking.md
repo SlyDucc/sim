@@ -9,7 +9,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T00:47:52-05:00"
+  at: "2026-12-26T13:02:00-05:00"
 stale_after: "2027-06-25"
 ---
 
@@ -17,7 +17,7 @@ stale_after: "2027-06-25"
 
 Use time per complete generation to judge training speed. Use pass and tick timings to locate the cost.
 The [agent benchmarks](https://github.com/SlyDucc/bruh/tree/main/experiments/benchmarks) supply worlds and agents.
-Check [parity](determinism-and-parity.md) before timing each batch.
+Check the [physical rules and replay](determinism-and-parity.md) before timing each batch.
 
 ## Measurement boundaries
 
@@ -38,7 +38,7 @@ Report wall time for the full run separately. Individual pass medians do not add
 
 ## Paired comparisons
 
-1. Check [parity](determinism-and-parity.md) before timing. Save the inputs for both revisions.
+1. Check both revisions against the intended rules. Save the inputs for both revisions.
 2. Use the same device, build flags, precision, and workload. Record any intentional difference.
 3. Stop competing workloads, including CPU tests. Check for power limits, clock changes, and thermal throttling.
 4. Warm up both paths. Restore the same starting state for each sample.
@@ -47,6 +47,9 @@ Report wall time for the full run separately. Individual pass medians do not add
 
 Use the same number of worlds, agents, seeds, and steps. Record actual steps when worlds can finish early.
 Check the same stopping conditions and fitness results before comparing generation times.
+A physics correction can change the work that a controller does.
+If the trajectories differ, report separate timings and identify the first difference.
+Use inputs that exercise the same behavior for a direct speed comparison.
 
 ## Result record
 
@@ -59,7 +62,7 @@ Store machine-readable results under `experiments/results/`. Include the followi
 | Workload | Grid, worlds, agents, seeds, tick rates, step count, batch size, and stopping conditions |
 | Samples | Scope, units, run order, warmup count, raw times, sample count, median, and interquartile range |
 | Resources | Peak device memory, allocation count, and transfer volume over the same interval |
-| Correctness | Parity result, test configuration, and any failures |
+| Correctness | Physical checks, replay results, test configuration, and any failures |
 
 For elapsed times, speedup is `baseline_median / candidate_median`.
 A positive value of `100 * (candidate_median / baseline_median - 1)` means a slowdown in percent.

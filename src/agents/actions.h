@@ -285,9 +285,8 @@ SIM_HD inline float signal(const Scene& s, int i, Point p, Command a, float cost
   if (width > 32) {
     for (int j = 0; j <= (width - 1) / 32; ++j) stored[j] = vocal(a, j, allowed);
   }
-  // JAX contracts the product into the cost for reductions and for masked conflict rounds.
   if (width == 1 && (s.agents == 1 || !s.cfg.parallel_actions)) return cost + s.cfg.signal_cost * strength;
-  return s.chem.scale_reduction(s.cfg.signal_cost, strength, cost);
+  return s.chem.multiply_add(s.cfg.signal_cost, strength, cost);
 }
 
 SIM_HD inline void resolve(const Scene& s, int i, Command a, uint8_t air) {

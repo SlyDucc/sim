@@ -99,6 +99,8 @@ struct Corner {
 
   SIM_HD bool free() const { return index == source && state != kSolid; }
 
+  SIM_HD bool passable() const { return source >= 0 && state != kSolid; }
+
   SIM_HD void take(Corner& other) {
     source = other.index;
     other.source = index;
@@ -127,6 +129,17 @@ SIM_HD inline void vertical(Corner* corners, bool gases, bool powders_only) {
   }
 }
 
+SIM_HD inline bool slide_path(const Corner* corners, unsigned i, unsigned step) {
+  constexpr unsigned kX = 4, kY = 2, kZ = 1;
+  if (step != (kX | kZ)) return corners[i ^ kY].passable() || corners[i ^ step].passable();
+  const bool across = corners[i ^ kX].passable();
+  const bool below = corners[i ^ kY].passable();
+  const bool front = corners[i ^ kZ].passable();
+  return ((across || front) && corners[i ^ kX ^ kZ].passable()) ||
+         ((across || below) && corners[i ^ kX ^ kY].passable()) ||
+         ((front || below) && corners[i ^ kZ ^ kY].passable());
+}
+
 SIM_HD inline void diagonal(Corner* corners, State slider, bool ok_x, bool ok_z) {
 #ifdef __CUDACC__
 #pragma unroll
@@ -144,7 +157,7 @@ SIM_HD inline void diagonal(Corner* corners, State slider, bool ok_x, bool ok_z)
       if (((step & 4u) && !ok_x) || ((step & 1u) && !ok_z)) continue;
       auto& target = corners[i ^ 2u ^ step];
       if (upper.free() && target.free() && (target.state == kGas || target.state == kLiquid) &&
-          target.density < upper.density) {
+          target.density < upper.density && slide_path(corners, i, step)) {
         upper.take(target);
         // A later source can stand on the occupied target, even though neither may move again.
         target.density = upper.density;

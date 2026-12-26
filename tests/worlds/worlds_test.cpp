@@ -43,7 +43,7 @@ bool validation() {
 }  // namespace
 
 int main() try {
-  replay::check_transport([](sim::Worlds& worlds, sim::Schedule plan) { worlds.advance(plan); });
+  replay::check_worlds([](sim::Worlds& worlds, sim::Schedule plan) { worlds.advance(plan); });
   if (!validation()) {
     std::cerr << "Invalid shape, workspace or schedule accepted\n";
     return 1;

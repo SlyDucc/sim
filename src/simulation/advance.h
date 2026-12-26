@@ -204,11 +204,7 @@ void advance(const Exec& exec, Batch batch, Schedule plan, Workspace ws, Coeffic
           fluid::solve(exec, p, plan.iterations, batch.projection);
           break;
         case Operation::Flow:
-          // A shared input can have a smaller pressure solve until the first stochastic transport.
-          p.chem.contract_reductions |= plan.contract_first_pressure;
           flow(exec, p, plan.iterations, plan.paths, 2e-5f, batch.diffusivity);
-          plan.contract_first_pressure = false;
-          p.chem.contract_reductions = batch.chem.contract_reductions;
           if (plan.direct) break;
           exec.each("save flow", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
             const int j = w * g.n + i;

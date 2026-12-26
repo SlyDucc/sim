@@ -71,6 +71,20 @@ int main() {
     }
   }
 
+  std::array<uint8_t, kSize> reserved{};
+  reserved[grid.index(3, 3, 2)] = 1;
+  for (const bool powders : {false, true}) {
+    material.fill(kWall);
+    material[grid.index(2, 3, 2)] = powders ? kSand : kWater;
+    material[grid.index(3, 3, 2)] = kAir;
+    material[grid.index(3, 2, 2)] = kAir;
+    sim::move(Serial{}, pass, powders, reserved.data());
+    if (material[grid.index(3, 2, 2)] != kAir) {
+      std::cerr << "A diagonal slide crossed a reserved cell. Powder mode " << powders << '\n';
+      return 1;
+    }
+  }
+
   // Both the hanging support path and the falling run cross the boundary between words.
   material.fill(kAir);
   for (int i = 0; i < kSize; ++i) age[i] = grid.y(i);

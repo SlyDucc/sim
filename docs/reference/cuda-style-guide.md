@@ -10,7 +10,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T00:47:52-05:00"
+  at: "2026-12-26T13:02:00-05:00"
 stale_after: "2027-06-26"
 ---
 
@@ -60,6 +60,6 @@ Format C++ and CUDA files with `clang-format`. Run `clang-tidy` on host code wit
 
 ## Related checks
 
-- [Determinism and parity](determinism-and-parity.md) covers JAX draws, replay, and floating-point comparisons.
+- [Determinism and parity](determinism-and-parity.md) covers physical checks, replay, and floating-point comparisons.
 - [CUDA memory and safety](cuda-memory-and-safety.md) covers buffer lifetime, errors, and GPU checks.
 - [Performance and benchmarking](performance-and-benchmarking.md) covers timing boundaries and result reports.

@@ -111,7 +111,6 @@ void run_ticks(const Batch& batch, const Schedule& schedule, std::span<std::byte
   for (int w = 0; w < batch.grid.worlds; ++w) {
     // CPU workers can reach different passes at the same time. Each needs its own scratch, including narrow fields.
     auto local = batch;
-    local.chem.contract_reductions &= batch.grid.n * batch.grid.worlds < kSeparatePressureRounding;
     local.grid.worlds = 1;
     local.cells = batch.cells.world(batch.grid, w);
     local.keys += w;

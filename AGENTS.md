@@ -1,7 +1,8 @@
 # Agent notes
 
 Sim is a C++20 and CUDA project for evolving agents in a 3D material world.
-Use the [JAX reference](docs/reference/determinism-and-parity.md) to check passes and agent inputs and outputs.
+Check the [physical rules and replay criteria](docs/reference/determinism-and-parity.md) and the agent interface.
+Use old JAX results only to investigate differences. Keep a test for each bug that you fix.
 Read `README.md` and `docs/adr/` for the design.
 
 ## Layout
@@ -46,7 +47,8 @@ The [agent application](https://github.com/SlyDucc/bruh) owns its language bindi
 - Keep `.cu` and `.cuh` files beside the C++ files for the same feature. Share the physics rules in headers.
 - Keep the CPU build independent of CUDA.
 - Run `scripts/build_cuda.sh` on an NVIDIA GPU. Build output goes to `build/cuda/`.
-- Match the [JAX reference](docs/reference/determinism-and-parity.md) before timing a port.
+- Check the same physical cases on the CPU and GPU before timing a change.
+- Test that each world gives the same result alone and in a batch on the same device.
 - Run the [memory and safety checks](docs/reference/cuda-memory-and-safety.md) after kernel changes.
 - Use [paired benchmarks](docs/reference/performance-and-benchmarking.md). Record the device, workload, and samples.
 - Keep builds, checkpoints, raw traces, and benchmark results out of Git. See `.gitignore`.

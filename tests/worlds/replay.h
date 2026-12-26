@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "worlds/worlds.h"
@@ -23,6 +25,50 @@ inline auto parcels(sim::Worlds& worlds, int world) {
   }
   std::sort(values.begin(), values.end());
   return values;
+}
+
+template <class Run>
+void check_diagonal_slides(Run run) {
+  const uint8_t sliders[] = {sim::material_id("water"), sim::material_id("oil"), sim::material_id("sand")};
+  const auto air = sim::material_id("air");
+  const auto g = sim::make_grid(6, 6, 6, 8 * std::size(sliders) * 3 * 2);
+  sim::Worlds worlds(g);
+  std::fill_n(worlds.cells().material, g.n * g.worlds, sim::material_id("bedrock"));
+  std::vector<int> expected;
+  for (unsigned phase = 0; phase < 8; ++phase) {
+    const int x = (phase & 1u) ? 4 : 2;
+    const int y = (phase & 2u) ? 4 : 3;
+    const int z = (phase & 4u) ? 4 : 2;
+    for (const auto material : sliders) {
+      for (const auto& [tx, tz] : {std::pair{3, z}, std::pair{x, 3}, std::pair{3, 3}}) {
+        for (const bool open : {false, true}) {
+          const auto w = expected.size();
+          worlds.ticks()[w] = static_cast<int32_t>(phase);
+          const auto cells = worlds.cells().world(g, w);
+          const int from = g.index(x, y, z);
+          const int to = g.index(tx, y - 1, tz);
+          cells.material[from] = material;
+          cells.charge[from] = 17;
+          cells.material[to] = air;
+          const bool corner = tx != x && tz != z;
+          if (open || corner) cells.material[g.index(tx, y, tz)] = air;
+          if (open && corner) {
+            cells.material[(phase & 2u) ? g.index(x, y, tz) : g.index(tx, y, z)] = air;
+          }
+          expected.push_back(open ? to : from);
+        }
+      }
+    }
+  }
+  auto after = worlds;
+  sim::Schedule plan;
+  plan.count = 1;
+  run(after, plan);
+  for (int w = 0; w < g.worlds; ++w) {
+    if (after.cells().world(g, w).charge[expected[w]] != 17 || parcels(worlds, w) != parcels(after, w)) {
+      throw std::runtime_error("diagonal slide crossed a wall or missed an opening in world " + std::to_string(w));
+    }
+  }
 }
 
 template <class Run>
@@ -113,6 +159,38 @@ inline uint64_t digest(sim::Worlds& worlds, int w) {
     add(cells.exchange_displacement, g.n - g.nx * g.nz);
   }
   return hash;
+}
+
+template <class Run>
+void check_flow_batch(Run run) {
+  const auto water = sim::material_id("water");
+  sim::Worlds alone(sim::make_grid(8, 8, 8), 917);
+  sim::Worlds batch(sim::make_grid(8, 8, 8, 8), 917);
+  for (auto* worlds : {&alone, &batch}) {
+    const auto g = worlds->grid();
+    const auto cells = worlds->cells();
+    for (int i = 0; i < g.n; ++i) {
+      if (g.interior(i) && g.x(i) < 4 && g.y(i) < 5) cells.material[i] = water;
+    }
+    worlds->enable_flow();
+  }
+  sim::Schedule plan;
+  plan.count = 1;
+  plan.ops[0] = sim::Operation::Flow;
+  for (int tick = 0; tick < 3; ++tick) {
+    run(alone, plan);
+    run(batch, plan);
+    if (digest(alone, 0) != digest(batch, 0)) {
+      throw std::runtime_error("Adding other worlds changed the fluid state at tick " + std::to_string(tick + 1));
+    }
+  }
+}
+
+template <class Run>
+void check_worlds(Run run) {
+  check_diagonal_slides(run);
+  check_transport(run);
+  check_flow_batch(run);
 }
 
 inline constexpr uint64_t kStart = 0x3c3b6571db90bcdaULL;

@@ -112,7 +112,9 @@ Use the [agent interface](docs/reference/agent-interface.md) for tensor shapes, 
 
 [Native checks](.github/workflows/native.yml) runs the CPU tests and the Z3 checks on GitHub.
 Set the repository variable `CUDA_RUNNER` to the label of an NVIDIA runner to add GPU checks.
-Use [determinism and parity](docs/reference/determinism-and-parity.md) to compare with the JAX reference.
+Check [physical behavior and replay](docs/reference/determinism-and-parity.md) on the CPU and GPU.
+For example, adding other worlds to a batch must leave the first world unchanged.
+The native tests run without JAX.
 See [performance and benchmarking](docs/reference/performance-and-benchmarking.md) for paired timings.
 
 For the optional [index and bound checks](tests/agents/contract_proofs.cpp), install the Z3 C++ headers and library.

@@ -8,7 +8,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T01:34:37-05:00"
+  at: "2026-12-26T13:02:00-05:00"
 stale_after: "2027-06-26"
 ---
 
@@ -86,13 +86,24 @@ The borrowed calls change the cell fields in place. The caller advances its own 
 Keep each key stable and add the number of completed ticks to each start tick.
 A direct pass uses its supplied key and phase. A scheduled pass derives its key from the tick and pass position.
 
+## Movement
+
+During block movement, each parcel changes places with at most one other parcel in its block.
+A diagonal slide needs a shortest route through cells that share faces.
+Solid cells and cells that the caller reserves block the route.
+This rule applies to liquids and powders, including a slide that changes all three coordinates.
+
+A liquid can spread across a level surface toward a drop within eight horizontal steps.
+The search uses lighter cells and cannot cross a solid wall.
+A liquid at rest with no nearby drop stays in place.
+Use the separate fluid solver for pressure and flow through filled passages.
+
 ## Numerical checks
 
 Use [same-device replays](determinism-and-parity.md) when checking thresholds.
 The agent binding tells Sim whether the CPU target fuses multiplication and addition.
 A change in rounding can trigger a material change during charge diffusion.
 
-On the CPU, JAX 0.12.1 changes its rounding at 4,096 pressure values per batch.
-For larger batches, the solver rounds the scaled sum before adding the offset.
-Worlds that share a starting grid can share a first pressure solve.
-The binding records that batch size separately from the later solves.
+The pressure solver uses the same arithmetic for each world, regardless of batch size.
+A single iteration uses the same correction as the first iteration of a longer solve.
+The [fluid tests](../../tests/fluids/flow_test.cpp) check both calls with zero initial correction.
