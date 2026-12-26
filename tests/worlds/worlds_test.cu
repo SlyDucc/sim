@@ -15,6 +15,28 @@
 
 namespace {
 
+void run_reserved_flow(sim::Worlds& host, sim::Schedule plan, std::span<uint8_t> reserved) {
+  const auto stream = cudaStreamPerThread;
+  sim::DeviceWorlds device(host, stream);
+  auto batch = device.batch();
+  const auto bytes = sim::workspace_bytes(batch.grid, batch.chem.kinds, true);
+  std::byte* ptr = nullptr;
+  sim::check_cuda(cudaMalloc(&ptr, bytes + reserved.size_bytes()), "allocate reserved flow");
+  cudaError_t cleanup = cudaSuccess;
+  const auto release = [&cleanup](std::byte* p) noexcept { cleanup = cudaFree(p); };
+  std::unique_ptr<std::byte, decltype(release)> storage(ptr, release);
+  auto* mask = reinterpret_cast<uint8_t*>(ptr + bytes);
+  sim::check_cuda(cudaMemcpyAsync(mask, reserved.data(), reserved.size_bytes(), cudaMemcpyHostToDevice, stream),
+                  "upload reservations");
+  batch.reserved = mask;
+  sim::run_ticks_cuda(batch, plan, {ptr, bytes}, stream);
+  sim::check_cuda(cudaMemcpyAsync(reserved.data(), mask, reserved.size_bytes(), cudaMemcpyDeviceToHost, stream),
+                  "read reservations");
+  device.download(host);
+  storage.reset();
+  sim::check_cuda(cleanup, "free reserved flow");
+}
+
 void check_direct_passes() {
   constexpr int kCount = 2 * 6 * 6 * 6;
   struct Inputs {
@@ -169,6 +191,7 @@ int main() {
       device.advance(plan);
       device.download(worlds);
     });
+    replay::check_reserved_flow(run_reserved_flow);
     check_direct_passes();
     check_pipes();
     compare(sim::Worlds(sim::make_grid(4, 4, 4, 0)), false);

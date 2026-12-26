@@ -44,6 +44,12 @@ bool validation() {
 
 int main() try {
   replay::check_worlds([](sim::Worlds& worlds, sim::Schedule plan) { worlds.advance(plan); });
+  replay::check_reserved_flow([](sim::Worlds& worlds, sim::Schedule plan, std::span<uint8_t> reserved) {
+    auto batch = worlds.batch();
+    batch.reserved = reserved.data();
+    std::vector<std::byte> workspace(sim::workspace_bytes(batch.grid, batch.chem.kinds, true));
+    sim::run_ticks(batch, plan, workspace);
+  });
   if (!validation()) {
     std::cerr << "Invalid shape, workspace or schedule accepted\n";
     return 1;
