@@ -20,8 +20,8 @@ struct Key {
   uint32_t a, b;
 };
 
-// Retain XLA's approximate GPU reciprocal for clients that use it. Physics uses
-// ordinary division because one bit can change a threshold decision.
+// Keep the approximate CUDA quotient for clients such as Bruh's sensors.
+// Physics uses ordinary division because one bit can change a threshold decision.
 SIM_HD inline float divide(float a, float b) {
 #ifdef __CUDA_ARCH__
   return __fdividef(a, b);
