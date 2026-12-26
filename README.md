@@ -112,6 +112,8 @@ Use the [agent interface](docs/reference/agent-interface.md) for tensor shapes, 
 
 [Native checks](.github/workflows/native.yml) runs the CPU tests and the Z3 checks on GitHub.
 Set the repository variable `CUDA_RUNNER` to the label of an NVIDIA runner to add GPU checks.
+
+See the [physics invariants](docs/reference/physics-verification.md) for the scope of each check.
 Check [physical behavior and replay](docs/reference/determinism-and-parity.md) on the CPU and GPU.
 For example, adding other worlds to a batch must leave the first world unchanged.
 The native tests run without JAX.

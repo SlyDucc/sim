@@ -18,3 +18,4 @@ Each ADR records one major technical choice, its context, and its trade-offs.
 | `0001` | Documentation, OKF, and STE linting | Accepted | [Documentation, OKF, and STE linting](0001-documentation-and-ste-linting.md) |
 | `0002` | Source layout and code style | Accepted | [Source layout and code style](0002-source-layout-and-code-style.md) |
 | `0003` | Native material physics | Accepted | [Native material physics](0003-native-material-physics.md) |
+| `0004` | Physics verification | Accepted | [Verification tools](0004-physics-verification.md) |

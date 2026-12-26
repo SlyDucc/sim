@@ -143,6 +143,7 @@ See [worlds and schedules](material-physics.md) for pass rates.
 
 ## Verification scope
 
+The [physics invariants](physics-verification.md) define which changes each pass permits.
 The [native tests](../../tests/agents/environment_test.cpp) check reset coverage, retained worlds, and buffer isolation.
 The [action test](../../tests/agents/action_domain_test.cpp) checks every binary32 encoding.
 The [CUDA test](../../tests/agents/action_domain_test.cu) checks the same domain on the device.

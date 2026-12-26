@@ -2,6 +2,7 @@
 
 Sim is a C++20 and CUDA project for evolving agents in a 3D material world.
 Check the [physical rules and replay criteria](docs/reference/determinism-and-parity.md) and the agent interface.
+Follow the [order of checks](docs/reference/physics-verification.md#order-of-checks) for physics optimizations.
 Use old JAX results only to investigate differences. Keep a test for each bug that you fix.
 Read `README.md` and `docs/adr/` for the design.
 
