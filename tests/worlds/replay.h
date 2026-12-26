@@ -162,6 +162,31 @@ inline uint64_t digest(sim::Worlds& worlds, int w) {
 }
 
 template <class Run>
+void check_flow_batch(Run run) {
+  const auto water = sim::material_id("water");
+  sim::Worlds alone(sim::make_grid(8, 8, 8), 917);
+  sim::Worlds batch(sim::make_grid(8, 8, 8, 8), 917);
+  for (auto* worlds : {&alone, &batch}) {
+    const auto g = worlds->grid();
+    const auto cells = worlds->cells();
+    for (int i = 0; i < g.n; ++i) {
+      if (g.interior(i) && g.x(i) < 4 && g.y(i) < 5) cells.material[i] = water;
+    }
+    worlds->enable_flow();
+  }
+  sim::Schedule plan;
+  plan.count = 1;
+  plan.ops[0] = sim::Operation::Flow;
+  for (int tick = 0; tick < 3; ++tick) {
+    run(alone, plan);
+    run(batch, plan);
+    if (digest(alone, 0) != digest(batch, 0)) {
+      throw std::runtime_error("Adding other worlds changed the fluid state at tick " + std::to_string(tick + 1));
+    }
+  }
+}
+
+template <class Run>
 void check_reserved_flow(Run run) {
   const auto g = sim::make_grid(6, 6, 6, 4);
   sim::Worlds worlds(g);
@@ -217,31 +242,6 @@ void check_reserved_flow(Run run) {
     if (c.exchange_m_s[vertical] != 0 || c.exchange_displacement[vertical] != 0 || c.velocity_m_s[ring] != 0 ||
         c.displacement[ring] != 0 || (w != 0 && c.velocity_m_s[ring + 1] >= 0)) {
       throw std::runtime_error("Flow reset the wrong faces at a reservation");
-    }
-  }
-}
-
-template <class Run>
-void check_flow_batch(Run run) {
-  const auto water = sim::material_id("water");
-  sim::Worlds alone(sim::make_grid(8, 8, 8), 917);
-  sim::Worlds batch(sim::make_grid(8, 8, 8, 8), 917);
-  for (auto* worlds : {&alone, &batch}) {
-    const auto g = worlds->grid();
-    const auto cells = worlds->cells();
-    for (int i = 0; i < g.n; ++i) {
-      if (g.interior(i) && g.x(i) < 4 && g.y(i) < 5) cells.material[i] = water;
-    }
-    worlds->enable_flow();
-  }
-  sim::Schedule plan;
-  plan.count = 1;
-  plan.ops[0] = sim::Operation::Flow;
-  for (int tick = 0; tick < 3; ++tick) {
-    run(alone, plan);
-    run(batch, plan);
-    if (digest(alone, 0) != digest(batch, 0)) {
-      throw std::runtime_error("Adding other worlds changed the fluid state at tick " + std::to_string(tick + 1));
     }
   }
 }
