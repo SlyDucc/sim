@@ -9,7 +9,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T15:12:00-05:00"
+  at: "2026-12-26T16:13:00-05:00"
 stale_after: "2027-06-26"
 ---
 
@@ -67,12 +67,29 @@ It uses Bitwuzla for bit vectors and floating-point operations. Logs go to `buil
 | Floor placement | [Lean](../../proofs/Placement.lean) | Two or more agents with enough passable sites |
 | `floor_rank` | [ESBMC](../../tests/agents/floor_proof.cpp) | 1, 3, 4, or 8 agents and all valid site counts |
 | Commands | [ESBMC](../../tests/agents/actions_proof.cpp) | All float bits, byte codes, and integer coordinates |
+| Reset | [ESBMC](../../tests/agents/reset_proof.cpp) | Two `4×6×8` worlds, two agents each, and all reset modes |
 | Block ownership | [ESBMC](../../tests/movement/owner_proof.cpp) | All phases on four grid shapes |
 | Diagonal slides | [ESBMC](../../tests/movement/slide_proof.cpp) | Shortest face paths inside one block |
 | Swap choices | [ESBMC](../../tests/movement/resolve_proof.cpp) | Eight local sites, both mirrors and both pass modes |
 | Parcel transfer | [ESBMC](../../tests/movement/exchange_proof.cpp) | Two of eight sites, with or without moisture |
 | Cycle owner | [ESBMC](../../tests/fluids/cycle_proof.cpp) | Every map from eight sites to those sites |
 | Closed passes | [Lean](../../proofs/Transport.lean) | Any finite sequence of permutations, including paired moves |
+
+The command check reads any motion column and any of four vocal channels.
+It checks the strict thresholds after Sim replaces nonfinite inputs and clamps finite inputs.
+The [Z3 checks](../../tests/agents/contract_proofs.cpp) bound the byte count and row offsets of each agent array.
+They also check the integer indices of each group of up to 32 channels in the signal reduction.
+
+The reset test checks the work counts and runs the shared code for one cell and one world's bodies.
+It marks one entry per field in either world and checks which entries change.
+It covers all selection bytes, both key sources, explicit 32-bit spawn coordinates, and zero or four vocal channels.
+The check uses two gases, a solid shell material, and two inventory slots per agent.
+It omits host validation, fluid fields, and default placement.
+
+The script accepts a proof only when ESBMC reports a passed assertion with a message from the source.
+It checks that an automatic alignment check alone cannot satisfy this condition.
+It also changes copies of two headers to bypass vocal input limits and use the wrong signal stride.
+Each change must fail its specific assertion.
 
 The block checks use grids of `4×4×4`, `10×8×6`, `16×10×16`, and `32×16×32`.
 The [Z3 checks](../../tests/agents/contract_proofs.cpp) cover the axis formula for any valid even extent.

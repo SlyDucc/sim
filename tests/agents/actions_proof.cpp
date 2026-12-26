@@ -7,6 +7,7 @@
 extern int nondet_int();
 extern unsigned char nondet_uchar();
 extern float nondet_float();
+extern bool nondet_bool();
 
 int main() {
   namespace detail = sim::agents::action_detail;
@@ -33,4 +34,18 @@ int main() {
   __ESBMC_assert(value >= -1.f && value <= 1.f, "motion stays in range");
   __ESBMC_assert(std::bit_cast<uint32_t>(value) == std::bit_cast<uint32_t>(target),
                  "nonfinite commands become zero and finite commands saturate");
+
+  const auto column = static_cast<sim::Motion>(nondet_uchar() % sim::kMotionWidth);
+  const int channel = nondet_uchar() % 4;
+  float motion[sim::kMotionWidth]{}, signal[4]{};
+  motion[column] = signal[channel] = command;
+  const detail::Command action{motion, expected, signal};
+  __ESBMC_assert(sim::float_bits(action[column]) == sim::float_bits(target), "motion reads the sanitized column");
+  const int direction = (target > 0.33f) - (target < -0.33f);
+  __ESBMC_assert(detail::step(action[column]) == direction, "motion uses strict turn thresholds");
+
+  const bool allowed = nondet_bool();
+  const float heard = allowed && (target < -0.2f || target > 0.2f) ? target : 0.f;
+  __ESBMC_assert(sim::float_bits(detail::vocal(action, channel, allowed)) == sim::float_bits(heard),
+                 "vocal channels apply the threshold to sanitized inputs");
 }

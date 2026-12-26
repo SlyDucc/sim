@@ -1,5 +1,6 @@
 #include <z3++.h>
 
+#include <cstdint>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -104,6 +105,39 @@ void step(z3::context& ctx) {
   prove("finite energy, health and oxygen clipping", cap > 0, settled >= 0 && settled <= cap);
 }
 
+void batch_offsets(z3::context& ctx) {
+  const auto limit = ctx.int_val(std::numeric_limits<int>::max());
+  const auto worlds = ctx.int_const("worlds"), w = ctx.int_const("world");
+  const auto agents = ctx.int_const("agents"), a = ctx.int_const("agent");
+  const auto width = ctx.int_const("width"), channel = ctx.int_const("channel");
+  const auto length = agents * width;
+  const auto offset = (w * agents + a) * width + channel;
+  // make_grid allows at most INT_MAX cells and at least 64 per world. Motion uses size_t within each world.
+  const auto valid = inside(w, worlds) && worlds <= limit / 64 && inside(a, agents) && agents <= limit / 3 &&
+                     inside(channel, width) && (length <= limit || width == sim::kMotionWidth);
+  prove("action and body indices stay in the world", valid, w * length <= offset && offset < (w + 1) * length);
+  prove("action and body tensor bytes fit in signed 64 bits", valid,
+        (offset + 1) * 4 <= worlds * length * 4 &&
+            worlds * length * 4 <= ctx.int_val(std::numeric_limits<int64_t>::max()));
+}
+
+void signal_windows(z3::context& ctx) {
+  const auto limit = ctx.int_val(std::numeric_limits<int>::max());
+  const auto n = ctx.int_const("channels"), w = ctx.int_const("window");
+  const auto single = ctx.bool_const("single");
+  const auto windows = (n - 1) / 32 + 1;
+  const auto pad = ((32 - n % 32) % 32) / 2;
+  const auto first = z3::ite(w == 0, ctx.int_val(0), w * 32 - pad);
+  const auto last = z3::ite(w == windows - 1, n, (w + 1) * 32 - pad);
+  const auto split = z3::ite(!single && n % 32 == 31, first + 24, last);
+  const auto valid = n > 32 && n <= limit && inside(w, windows);
+  prove("wide signal windows fit signed indices", valid,
+        w * 32 <= limit && (w == windows - 1 || (w + 1) * 32 <= limit) && first >= 0 && first < last &&
+            last - first <= 32 && first <= split && split <= last && last <= n);
+  // volume stores each partial sum at w after it reads the window. Earlier writes must precede the next read.
+  prove("signal partial sums preserve unread channels and shrink the row", valid, w <= first && windows < n);
+}
+
 }  // namespace
 
 int main() {
@@ -112,6 +146,8 @@ int main() {
     reset(ctx);
     transport(ctx);
     step(ctx);
+    batch_offsets(ctx);
+    signal_windows(ctx);
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;
