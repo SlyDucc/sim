@@ -209,7 +209,8 @@ void advance(const Exec& exec, Batch batch, Schedule plan, Workspace ws, Coeffic
           if (plan.direct) break;
           exec.each("save flow", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
             const int j = w * g.n + i;
-            ws.previous[j] = c.material[j];
+            // A skipped pass keeps the last active flow snapshot or the material at the start of this tick.
+            ws.previous[j] = p.active(w) ? c.material[j] : previous[j];
           });
           previous = ws.previous;
           break;

@@ -162,6 +162,57 @@ inline uint64_t digest(sim::Worlds& worlds, int w) {
 }
 
 template <class Run>
+void check_skipped_flow(Run run) {
+  constexpr int kTicks[] = {1, 2, 3, 6};
+  const auto g = sim::make_grid(6, 6, 6, std::size(kTicks));
+  const int low = g.index(2, 2, 1), still = g.index(3, 1, 3);
+  const auto sand = sim::material_id("sand");
+  const auto prepare = [&](sim::Worlds& worlds) {
+    const auto grid = worlds.grid();
+    for (int w = 0; w < grid.worlds; ++w) {
+      const auto c = worlds.cells().world(grid, w);
+      // At tick two, flow moves the sand diagonally and powder moves it again, leaving air at the landing site.
+      c.material[g.index(1, 3, 1)] = sand;
+      c.material[g.index(1, 2, 1)] = sim::material_id("bedrock");
+      c.material[still] = sim::material_id("water");
+    }
+    worlds.enable_flow();
+    for (int w = 0; w < grid.worlds; ++w) {
+      const auto c = worlds.cells().world(grid, w);
+      c.pressure_pa[still] = 7.5f;
+      c.velocity_m_s[low] = 12.5f;
+      c.displacement[low] = 0.25f;
+    }
+  };
+  sim::Schedule plan;
+  plan.count = 3;
+  plan.ops[0] = plan.ops[2] = sim::Operation::Flow;
+  plan.ops[1] = sim::Operation::Powder;
+  plan.rates[0] = 2;
+  plan.rates[2] = 3;
+  sim::Worlds batch(g, 73);
+  prepare(batch);
+  std::copy_n(kTicks, g.worlds, batch.ticks().begin());
+  run(batch, plan);
+  const auto c = batch.cells();
+  if (c.material[low] != sand || c.pressure_pa[low] != 0.f || c.velocity_m_s[low] != 0.f ||
+      c.displacement[low] != 0.f) {
+    throw std::runtime_error("Skipped flow hid a falling parcel from the pressure and face refresh");
+  }
+  // A known residue omits skipped passes. The batch must match all four combinations of the two Flow rates.
+  for (int w = 0; w < g.worlds; ++w) {
+    sim::Worlds alone(sim::make_grid(6, 6, 6), 73 + w);
+    prepare(alone);
+    alone.ticks()[0] = kTicks[w];
+    plan.residue = kTicks[w];
+    run(alone, plan);
+    if (digest(batch, w) != digest(alone, 0)) {
+      throw std::runtime_error("Flow schedule changed with batch membership in world " + std::to_string(w));
+    }
+  }
+}
+
+template <class Run>
 void check_flow_batch(Run run) {
   const auto water = sim::material_id("water");
   sim::Worlds alone(sim::make_grid(8, 8, 8), 917);
@@ -225,6 +276,7 @@ template <class Run>
 void check_worlds(Run run) {
   check_diagonal_slides(run);
   check_transport(run);
+  check_skipped_flow(run);
   check_flow_batch(run);
   check_static_pressure(run);
 }
