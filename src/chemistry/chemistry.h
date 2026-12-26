@@ -97,10 +97,10 @@ SIM_HD inline float heat_share(const Chemistry& chem, int a, int b) {
   const float ca = chem.density[a] * chem.heat_capacity[a], cb = chem.density[b] * chem.heat_capacity[b];
   const float ka = chem.diffusivity[a] * ca, kb = chem.diffusivity[b] * cb;
   if (ca <= 0 || ka + kb <= 0) return 0;
-  const float factor = divide(*chem.heat_speedup * *chem.tick_s, *chem.cell_size_m * *chem.cell_size_m);
-  const float raw = divide(2.f * ka * kb, ka + kb) * factor;
+  const float factor = *chem.heat_speedup * *chem.tick_s / (*chem.cell_size_m * *chem.cell_size_m);
+  const float raw = 2.f * ka * kb / (ka + kb) * factor;
   const float cap = .125f * (ca < cb ? ca : cb);
-  return divide(raw < cap ? raw : cap, ca);
+  return (raw < cap ? raw : cap) / ca;
 }
 
 SIM_HD inline uint16_t stochastic_temp(float t, uint32_t index, uint32_t seed) {

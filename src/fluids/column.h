@@ -24,14 +24,14 @@ void column(const Exec& exec, Pass p, bool initialize = false) {
       const float next_mu = chem.viscosity[chem.id(c.material[j])];
       float speed = 0, pending = 0;
       if (!initialize && lower > 0 && upper > lower && !previous) {
-        const float support = divide(c.pressure_pa[i] - c.pressure_pa[j], dx);
-        const float acceleration = divide(support, upper) - kGravity;
-        const float drag = divide(mu + next_mu, upper) * (1.f / (dx * dx));
+        const float support = (c.pressure_pa[i] - c.pressure_pa[j]) / dx;
+        const float acceleration = support / upper - kGravity;
+        const float drag = (mu + next_mu) / upper * (1.f / (dx * dx));
         const float predicted =
-            divide(chem.multiply_add(dt, acceleration, c.exchange_m_s[f]), chem.multiply_add(dt, drag, 1.f));
+            chem.multiply_add(dt, acceleration, c.exchange_m_s[f]) / chem.multiply_add(dt, drag, 1.f);
         if (predicted < -kRestSpeed) {
           speed = predicted;
-          pending = c.exchange_displacement[f] + bound_delta(divide(speed * dt, dx));
+          pending = c.exchange_displacement[f] + bound_delta(speed * dt / dx);
         }
       }
       const bool accepted = pending <= -1.f;

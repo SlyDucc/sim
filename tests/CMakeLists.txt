@@ -1,5 +1,5 @@
 foreach(path IN ITEMS simulation/random movement/movement fluids/flow biology/ecology worlds/worlds
-                      agents/actions agents/action_domain agents/effects agents/environment)
+                      agents/actions agents/action_domain agents/effects agents/environment agents/batch_replay)
   get_filename_component(name "${path}" NAME)
   add_executable(${name}_test ${path}_test.cpp)
   target_link_libraries(${name}_test PRIVATE sim::sim)
@@ -29,7 +29,7 @@ if(SIM_CUDA_SANITIZERS)
 endif()
 
 if(SIM_ENABLE_CUDA)
-  foreach(path IN ITEMS agents/action_domain worlds/bfloat16 worlds/worlds agents/environment)
+  foreach(path IN ITEMS agents/action_domain worlds/bfloat16 worlds/worlds agents/environment agents/batch_replay)
     get_filename_component(name "${path}" NAME)
     set(test cuda_${name}_test)
     add_executable(${test} ${path}_test.cu)

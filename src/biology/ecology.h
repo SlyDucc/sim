@@ -299,7 +299,7 @@ void moisture(const Exec& exec, Pass p) {
     float value = ecology::water(c.moisture[i], cap);
     if (source) value += (cap - value) * (above ? 0.5f : 0.25f);
     soaked[index] = value;
-    saturation[index] = divide(value, cap);
+    saturation[index] = value / cap;
     dry[index] = exposed && !source;
   });
   exec.each("moisture diffuse", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {

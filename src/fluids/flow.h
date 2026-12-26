@@ -169,7 +169,7 @@ void solve(const Exec& exec, Pass p, int iterations, Projection system) {
 SIM_HD inline float shear_weight(const Cells& c, const Chemistry& chem, int i, float rho) {
   const float mu = chem.viscosity[chem.id(c.material[i])];
   const float dx = *chem.cell_size_m;
-  return divide(mu, rho > 0 ? rho : 1.f) * *chem.tick_s * (1.f / (dx * dx));
+  return mu / (rho > 0 ? rho : 1.f) * *chem.tick_s * (1.f / (dx * dx));
 }
 
 // A face that borders a free drop exchanges both parcels when it reaches a full cell.
@@ -183,9 +183,9 @@ SIM_HD inline bool spill(Grid g, const Cells& c, const Chemistry& chem, int i, i
   if (!forward && !backward) return false;
   const float dx = *chem.cell_size_m, dt = *chem.tick_s;
   const float mass = fmaxf(fmaxf(rho, adjacent), 1e-12f);
-  const float drag = divide(chem.viscosity[m] + chem.viscosity[n], mass) * (1.f / (dx * dx));
-  const float drive = divide(0.5f * kGravity * (rho - adjacent), mass);
-  speed = divide(chem.multiply_add(dt, drive, c.velocity_m_s[face]), chem.multiply_add(dt, drag, 1.f));
+  const float drag = (chem.viscosity[m] + chem.viscosity[n]) / mass * (1.f / (dx * dx));
+  const float drive = 0.5f * kGravity * (rho - adjacent) / mass;
+  speed = chem.multiply_add(dt, drive, c.velocity_m_s[face]) / chem.multiply_add(dt, drag, 1.f);
   return (forward && speed > 0) || (backward && speed < 0);
 }
 
@@ -232,7 +232,7 @@ void project(const Exec& exec, Pass p, int iterations, const float* interface_pa
         if (faces.threshold) faces.threshold[index] = 0;
         continue;
       }
-      const float mobility = divide(1.f, dx * (0.5f * (rho[i] + rho[j])));
+      const float mobility = 1.f / (dx * (0.5f * (rho[i] + rho[j])));
       faces.mobility[index] = mobility;
       if (Predict) {
         float neighbors = 0;
@@ -242,8 +242,8 @@ void project(const Exec& exec, Pass p, int iterations, const float* interface_pa
         }
         const float shear = 0.5f * (shear_weight(c, p.chem, i, rho[i]) + shear_weight(c, p.chem, j, rho[j]));
         const float drag = 0.25f + 0.5f * walls;
-        const float smooth = divide(p.chem.multiply_add(shear, neighbors, c.velocity_m_s[f]),
-                                    p.chem.multiply_add(dt, drag, p.chem.multiply_add(6.f, shear, 1.f)));
+        const float smooth = p.chem.multiply_add(shear, neighbors, c.velocity_m_s[f]) /
+                             p.chem.multiply_add(dt, drag, p.chem.multiply_add(6.f, shear, 1.f));
         faces.predicted[index] = a == 1 ? smooth - kGravity * dt : smooth;
         const auto first = p.chem.state[p.chem.id(c.material[i])], second = p.chem.state[p.chem.id(c.material[j])];
         const bool surface = (first == kLiquid && second == kGas) || (a != 1 && first == kGas && second == kLiquid);
@@ -271,7 +271,7 @@ void project(const Exec& exec, Pass p, int iterations, const float* interface_pa
     }
     current[idx] = total > 0 ? p.cells.pressure_pa[idx] : 0.f;
     const float diagonal = total * *p.chem.tick_s;
-    weight[idx] = diagonal > 0 ? divide(2.f / 3.f, diagonal) : 0.f;
+    weight[idx] = diagonal > 0 ? (2.f / 3.f) / diagonal : 0.f;
     rounding[idx] = 0;
   });
   relax(exec, p, iterations, faces, p.chem.tick_s, weight, rounding, current, next);
@@ -327,9 +327,9 @@ void counterflow(const Exec& exec, Pass p, uint8_t* reserved, const uint8_t* ori
       const bool available = !blocked[i] && !blocked[j];
       float speed = 0, pending = 0;
       if (available && lower > 0 && upper > lower) {
-        const float drag = divide(mu + next_mu, upper) * (1.f / (dx * dx));
-        const float acceleration = divide(kGravity * (lower - upper), upper);
-        speed = divide(p.chem.multiply_add(dt, acceleration, c.exchange_m_s[f]), p.chem.multiply_add(dt, drag, 1.f));
+        const float drag = (mu + next_mu) / upper * (1.f / (dx * dx));
+        const float acceleration = kGravity * (lower - upper) / upper;
+        speed = p.chem.multiply_add(dt, acceleration, c.exchange_m_s[f]) / p.chem.multiply_add(dt, drag, 1.f);
         pending = c.exchange_displacement[f] + fmaxf(speed * dt * (1.f / dx), -1.f);
       }
       c.exchange_m_s[f] = speed;

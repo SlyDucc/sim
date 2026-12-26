@@ -28,6 +28,54 @@ inline auto parcels(sim::Worlds& worlds, int world) {
 }
 
 template <class Run>
+void check_gas_density(Run run) {
+  const auto g = sim::make_grid(4, 4, 4);
+  sim::Worlds worlds(g);
+  worlds.ticks()[0] = 2;  // Put y = 1 and y = 2 in the same movement block.
+  const int lower = g.index(1, 1, 1), upper = g.index(1, 2, 1);
+  const auto vapor = sim::material_id("vapor");
+  const auto cells = worlds.cells();
+  cells.material[lower] = vapor;
+  cells.temp[lower] = sim::to_bf16(-91.5f);
+  cells.temp[upper] = sim::to_bf16(38.25f);
+  run(worlds, sim::Schedule{.direct = true, .count = 1, .ops = {sim::Operation::Move}});
+  // With the catalog's float values, division gives 1.1296724 below and 1.1296725 above. A reciprocal can tie them.
+  if (worlds.cells().material[lower] != sim::material_id("air") || worlds.cells().material[upper] != vapor) {
+    throw std::runtime_error("denser air did not displace vapor");
+  }
+}
+
+template <class Run>
+void check_clay_temperature(Run run) {
+  const auto g = sim::make_grid(4, 4, 4);
+  sim::Worlds worlds(g, 6406);
+  const int i = g.index(1, 1, 1), j = g.index(2, 1, 1);
+  const auto cells = worlds.cells();
+  cells.material[i] = sim::material_id("clay");
+  cells.material[j] = sim::material_id("plant");
+  cells.temp[j] = sim::to_bf16(127.f);
+  run(worlds, sim::Schedule{.direct = true, .count = 1, .ops = {sim::Operation::Heat}});
+  // The heat transfer limit gives 20 + (127 - 20) * 100000 / 1260000 = 28.492063...
+  // The low 16 bits are 61375. Adding this seed's draw of 4161 carries into the stored temperature.
+  if (worlds.cells().temp[i] != sim::to_bf16(28.5f)) throw std::runtime_error("clay temperature rounded incorrectly");
+}
+
+template <class Run>
+void check_clay_moisture(Run run) {
+  const auto g = sim::make_grid(4, 4, 4);
+  sim::Worlds worlds(g, 4225);
+  const int i = g.index(1, 1, 1), j = g.index(2, 1, 1);
+  const auto cells = worlds.cells();
+  cells.material[i] = cells.material[j] = sim::material_id("clay");
+  cells.moisture[i] = 158;
+  cells.moisture[j] = 172;
+  run(worlds, sim::Schedule{.direct = true, .count = 1, .ops = {sim::Operation::Moisture}});
+  // Diffusion and evaporation give 158 + 0.05 * (172 - 158) / 0.85 - 0.0005 * 255 = 158.696029...
+  // The draw is 0.69601643. An approximate reciprocal lowers the fraction to 0.6960144.
+  if (worlds.cells().moisture[i] != 159) throw std::runtime_error("clay moisture rounded down instead of up");
+}
+
+template <class Run>
 void check_diagonal_slides(Run run) {
   const uint8_t sliders[] = {sim::material_id("water"), sim::material_id("oil"), sim::material_id("sand")};
   const auto air = sim::material_id("air");
@@ -274,6 +322,9 @@ void check_static_pressure(Run run) {
 
 template <class Run>
 void check_worlds(Run run) {
+  check_clay_moisture(run);
+  check_clay_temperature(run);
+  check_gas_density(run);
   check_diagonal_slides(run);
   check_transport(run);
   check_skipped_flow(run);

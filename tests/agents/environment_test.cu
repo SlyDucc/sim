@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "agents/environment.cuh"
+#include "device_buffer.cuh"
 #include "push_pressure.h"
 
 namespace {
@@ -14,38 +15,8 @@ void check(bool ok, const char* reason) {
   if (!ok) throw std::runtime_error(reason);
 }
 
-void cuda_check(cudaError_t result) {
-  if (result != cudaSuccess) throw std::runtime_error(cudaGetErrorString(result));
-}
-
-template <class T>
-class Buffer {
- public:
-  explicit Buffer(size_t count) : count_(count) {
-    cuda_check(cudaMalloc(reinterpret_cast<void**>(&data_), count * sizeof(T)));
-  }
-  Buffer(const Buffer&) = delete;
-  Buffer& operator=(const Buffer&) = delete;
-  ~Buffer() { cudaFree(data_); }
-
-  std::span<T> span() { return {data_, count_}; }
-
-  void upload(std::span<const T> values) {
-    check(values.size() == count_, "upload length");
-    cuda_check(cudaMemcpyAsync(data_, values.data(), count_ * sizeof(T), cudaMemcpyHostToDevice, cudaStreamPerThread));
-  }
-
-  std::vector<T> read() {
-    std::vector<T> result(count_);
-    cuda_check(cudaMemcpyAsync(result.data(), data_, count_ * sizeof(T), cudaMemcpyDeviceToHost, cudaStreamPerThread));
-    cuda_check(cudaStreamSynchronize(cudaStreamPerThread));
-    return result;
-  }
-
- private:
-  T* data_{};
-  size_t count_;
-};
+using replay::Buffer;
+using replay::cuda_check;
 
 void run(bool flow, int channels) {
   const auto stream = cudaStreamPerThread;

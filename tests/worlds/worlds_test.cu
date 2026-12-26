@@ -44,8 +44,6 @@ void check_direct_passes() {
   std::fill_n(extra.active, grid.n / 8, 1);
   std::fill_n(extra.weight, kCount, 0.125f);
   host.enable_flow();
-  // Zero pressure removes the platform-specific reciprocal of nonzero pressure support.
-  std::fill_n(host.cells().pressure_pa, kCount, 0.f);
   std::fill_n(host.cells().displacement, 3 * kCount, 0.25f);
   host.cells().velocity_m_s[grid.index(2, 2, 2)] = 1;
   auto other = host;
