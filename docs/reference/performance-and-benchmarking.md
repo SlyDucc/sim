@@ -82,9 +82,10 @@ It writes the following values to standard error.
 | `first_material_tick` | First tick with any unequal material IDs, starting at 1. Zero means no difference. |
 | `max_material_differences` | Largest number of unequal material IDs in one tick across the batch |
 | `max_pressure_delta_pa` | Largest absolute pressure difference in pascals |
-| `max_velocity_delta_m_s` | Largest absolute difference in a velocity component in meters per second |
+| `max_velocity_delta_m_s` | Largest absolute difference in a bulk velocity component in meters per second |
+| `max_exchange_delta_m_s` | Largest absolute difference in vertical counterflow speed in meters per second |
 
-Use 16 as a control. All four values must be zero.
+Use 16 as a control. All five values must be zero.
 An observed maximum describes that run only. A material difference rules out an exact optimization for that input.
 See [storage precision](physics-verification.md#storage-precision) for the separate rounding bounds.
 

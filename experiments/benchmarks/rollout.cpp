@@ -106,9 +106,10 @@ void compare_pressure(decltype(cpu)* run, const sim::Worlds& initial, sim::Sched
   auto reference = initial, candidate = initial;
   const auto grid = initial.grid();
   const size_t cells = static_cast<size_t>(grid.worlds) * grid.n;
+  const size_t vertical_faces = cells - static_cast<size_t>(grid.worlds) * grid.nx * grid.nz;
   int first_material_tick = 0;
   size_t max_material_differences = 0;
-  double max_pressure = 0, max_velocity = 0;
+  double max_pressure = 0, max_velocity = 0, max_exchange = 0;
   for (int t = 0; t < ticks; ++t) {
     run(reference, baseline);
     run(candidate, plan);
@@ -121,6 +122,9 @@ void compare_pressure(decltype(cpu)* run, const sim::Worlds& initial, sim::Sched
     for (size_t i = 0; i < 3 * cells; ++i) {
       max_velocity = std::max(max_velocity, difference(a.velocity_m_s[i], b.velocity_m_s[i]));
     }
+    for (size_t i = 0; i < vertical_faces; ++i) {
+      max_exchange = std::max(max_exchange, difference(a.exchange_m_s[i], b.exchange_m_s[i]));
+    }
     if (differences && !first_material_tick) first_material_tick = t + 1;
     max_material_differences = std::max(max_material_differences, differences);
   }
@@ -132,7 +136,7 @@ void compare_pressure(decltype(cpu)* run, const sim::Worlds& initial, sim::Sched
   std::cerr << "Pressure comparison baseline_iterations=" << baseline.iterations << " iterations=" << plan.iterations
             << " first_material_tick=" << first_material_tick
             << " max_material_differences=" << max_material_differences << " max_pressure_delta_pa=" << max_pressure
-            << " max_velocity_delta_m_s=" << max_velocity << '\n';
+            << " max_velocity_delta_m_s=" << max_velocity << " max_exchange_delta_m_s=" << max_exchange << '\n';
 }
 
 }  // namespace
