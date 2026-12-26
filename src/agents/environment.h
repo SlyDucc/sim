@@ -49,7 +49,7 @@ struct Reset {
 
 struct StepOptions {
   std::span<const int32_t> rate_tick{};  // [worlds], defaults to the world tick
-  int rate_residue = -1;
+  int rate_residue = -1;                 // Same starting clock requirement as Schedule::residue.
 };
 
 // Packed storage is optional. Frameworks can bind separately allocated fields directly.

@@ -34,7 +34,7 @@ inline constexpr int kMaxPasses = 16;
 
 struct Schedule {
   int ticks = 1;
-  int residue = -1;     // Unknown at compile time.
+  int residue = -1;     // Use -1 unless every initial rate clock matches this value modulo each static rate.
   bool direct = false;  // The caller supplies a single pass's key and phase.
   int iterations = 16;
   bool paths = true;
