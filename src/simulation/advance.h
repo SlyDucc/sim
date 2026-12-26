@@ -11,7 +11,7 @@ namespace sim::detail {
 
 void validate(const Batch& batch, const Schedule& schedule, std::span<std::byte> workspace);
 
-inline int planes(bool fluid) { return fluid ? 17 : 4; }
+inline int planes(bool fluid) { return fluid ? sim::fluid::kPressureSwapPlane + 1 : 4; }
 
 inline size_t bytes_per_world(Grid g, bool fluid) {
   return static_cast<size_t>(g.n) * (planes(fluid) * sizeof(float) + (fluid ? 2 : 1)) +

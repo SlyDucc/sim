@@ -187,10 +187,46 @@ void check_flow_batch(Run run) {
 }
 
 template <class Run>
+void check_static_pressure(Run run) {
+  const auto g = sim::make_grid(6, 6, 6, 3);
+  sim::Worlds worlds(g);
+  const int left = g.index(2, 2, 2), right = g.index(3, 2, 2);
+  std::fill_n(worlds.cells().material, g.n * g.worlds, sim::material_id("bedrock"));
+  for (int w = 0; w < g.worlds; ++w) {
+    const auto c = worlds.cells().world(g, w);
+    c.material[left] = c.material[right] = sim::material_id("air");
+    c.temp[right] = sim::to_bf16(30.f + w);
+    worlds.ticks()[w] = w;
+  }
+  worlds.enable_flow();
+  // Two sealed sites share one horizontal face. Equal pressure gives no flow, and neither parcel needs a reload.
+  for (int w = 0; w < g.worlds; ++w) {
+    const auto c = worlds.cells().world(g, w);
+    c.pressure_pa[left] = c.pressure_pa[right] = 7.f + w;
+  }
+  sim::Schedule plan;
+  plan.count = 1;
+  plan.ops[0] = sim::Operation::Flow;
+  plan.rates[0] = 2;
+  for (int sweeps : {0, 1, 2, 15, 16}) {
+    plan.iterations = sweeps;
+    run(worlds, plan);
+    for (int w = 0; w < g.worlds; ++w) {
+      const auto c = worlds.cells().world(g, w);
+      if (c.pressure_pa[left] != 7.f + w || c.pressure_pa[right] != 7.f + w) {
+        throw std::runtime_error("Stationary gas lost pressure in world " + std::to_string(w) + " after " +
+                                 std::to_string(sweeps) + " sweeps");
+      }
+    }
+  }
+}
+
+template <class Run>
 void check_worlds(Run run) {
   check_diagonal_slides(run);
   check_transport(run);
   check_flow_batch(run);
+  check_static_pressure(run);
 }
 
 inline constexpr uint64_t kStart = 0x3c3b6571db90bcdaULL;

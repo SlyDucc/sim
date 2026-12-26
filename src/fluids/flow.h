@@ -172,25 +172,26 @@ SIM_HD inline bool spill(Grid g, const Cells& c, const Chemistry& chem, int i, i
   return (forward && speed > 0) || (backward && speed < 0);
 }
 
+inline constexpr int kMobilityPlane = 1;
+inline constexpr int kWeightPlane = 10;
+inline constexpr int kRoundingPlane = 11;
+inline constexpr int kPressureSwapPlane = 12;
+
 template <bool Predict, class Exec>
 void project(const Exec& exec, Pass p, int iterations, const float* interface_pa, uint8_t* spills,
              uint8_t* material = nullptr, uint16_t* temperature = nullptr) {
   if (iterations < 0) iterations = 0;
   const auto g = p.grid;
   auto density = p.scratch.get<float>(0);
-  const FaceBuffers<float> faces{p.scratch.get<float>(1), p.scratch.get<float>(4),
+  const FaceBuffers<float> faces{p.scratch.get<float>(kMobilityPlane), p.scratch.get<float>(4),
                                  Predict || interface_pa ? p.scratch.get<float>(7) : nullptr, iterations == 0};
-  auto weight = p.scratch.get<float>(10);
-  auto rounding = p.scratch.get<float>(11);
-  auto temporary = p.scratch.get<float>(12);
+  auto weight = p.scratch.get<float>(kWeightPlane);
+  auto rounding = p.scratch.get<float>(kRoundingPlane);
+  auto temporary = p.scratch.get<float>(kPressureSwapPlane);
   exec.each("fluid density", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
     if (!p.active(w)) return;
     const int idx = w * g.n + i;
     density[idx] = fluid_density(p.cells.world(g, w), p.chem, i);
-    if (material) {
-      material[idx] = p.cells.material[idx];
-      temperature[idx] = p.cells.temp[idx];
-    }
   });
   exec.each("fluid faces", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
     if (!p.active(w)) return;
@@ -259,6 +260,11 @@ void project(const Exec& exec, Pass p, int iterations, const float* interface_pa
   relax(exec, p, iterations, faces, p.chem.tick_s, weight, rounding, current, next);
   exec.each("fluid correction", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
     if (!p.active(w)) return;
+    if (material) {
+      const int idx = w * g.n + i;
+      material[idx] = p.cells.material[idx];
+      temperature[idx] = p.cells.temp[idx];
+    }
     const auto c = p.cells.world(g, w);
     const auto rho = density + static_cast<size_t>(w) * g.n;
     const float dt = *p.chem.tick_s;
@@ -443,13 +449,14 @@ void gas_diffusion(const Exec& exec, Pass p, float diffusivity, const uint8_t* r
 template <class Exec>
 void flow(const Exec& exec, Pass p, int iterations = 16, bool paths = true, float diffusivity = 2e-5f,
           const float* per_world = nullptr) {
-  auto spills = p.scratch.get<uint8_t>(13);
-  auto material = p.scratch.get<uint8_t>(14);
-  auto temperature = p.scratch.get<uint16_t>(15);
-  auto reserved = p.scratch.get<uint8_t>(16);
-  // Project before the powder swaps. Density and pressure use the original parcels.
+  // After the last sweep, correction can reuse the three scalar planes. Parcels stay intact until powder moves.
+  auto spills = p.scratch.get<uint8_t>(fluid::kWeightPlane);
+  auto material = p.scratch.get<uint8_t>(fluid::kRoundingPlane);
+  auto temperature = p.scratch.get<uint16_t>(fluid::kPressureSwapPlane);
   fluid::project<true>(exec, p, iterations, nullptr, spills, material, temperature);
   move(exec, p, true);
+  // Correction is the last reader of face mobility.
+  auto reserved = p.scratch.get<uint8_t>(fluid::kMobilityPlane);
   fluid::counterflow(exec, p, reserved, material);
   if (paths) fluid::transport(exec, p, spills, reserved);
   fluid::diffuse(exec, p, diffusivity, reserved, reserved, per_world);
