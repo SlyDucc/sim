@@ -18,6 +18,37 @@ void check(bool ok, const char* reason) {
 using replay::Buffer;
 using replay::cuda_check;
 
+void check_batch(int worlds) {
+  const auto stream = cudaStreamPerThread;
+  sim::Environment host{sim::make_grid(4, 4, 4, worlds), 1};
+  host.chem.contract = false;
+  host.body.initial_energy = 0.125f;  // Settlement must apply starvation damage in every world.
+  host.body.max_health = 1.f;
+  const size_t size = sim::state_bytes(host);
+  std::vector<std::byte> input(size), expected(size), scratch(sim::environment_bytes(host));
+  const auto start = sim::bind_state(host, input);
+  std::vector<float> rows(worlds * sim::kMotionWidth), voices(worlds * host.body.signal_width());
+  std::vector<uint8_t> codes(worlds);
+  sim::reset(host, start, {.first_seed = 29}, {});
+  const auto finish = sim::bind_state(host, expected);
+  sim::step(host, start.read(), {rows, codes, voices}, finish, 0, scratch);
+  for (int w = 0; w < worlds; ++w) check(!finish.bodies.alive[w], "host settlement did not exercise starvation");
+
+  Buffer<std::byte> catalog(sim::device_catalog_bytes(host)), current(size), next(size), work(scratch.size());
+  const auto env = sim::upload_catalog(host, catalog.span(), stream);
+  const auto in = sim::bind_state(env, current.span());
+  Buffer<float> motion(rows.size()), signal(voices.size());
+  Buffer<uint8_t> interactions(codes.size());
+  motion.upload(rows);
+  signal.upload(voices);
+  interactions.upload(codes);
+  sim::reset_cuda(env, in, {.first_seed = 29}, {}, stream);
+  check(current.read() == input, "device reset missed a world");
+  const sim::Actions actions{motion.span(), interactions.span(), signal.span()};
+  sim::step_cuda(env, in.read(), actions, sim::bind_state(env, next.span()), 0, work.span(), stream);
+  check(next.read() == expected, "device action or settlement missed a world");
+}
+
 void run(bool flow, int channels) {
   const auto stream = cudaStreamPerThread;
   sim::Environment host{sim::make_grid(8, 6, 6, 3), 3};
@@ -147,6 +178,7 @@ void run(bool flow, int channels) {
 
 int main() {
   try {
+    for (int worlds : {1, 128, 129}) check_batch(worlds);
     run(false, 0);
     run(false, 3);
     run(true, 3);
