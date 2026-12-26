@@ -20,8 +20,8 @@ struct Key {
   uint32_t a, b;
 };
 
-// XLA's GPU lowering uses the hardware reciprocal here. A one-bit change in the
-// density can reverse a buoyancy comparison or change the projected pressure.
+// Retain XLA's approximate GPU reciprocal for clients that use it. Physics uses
+// ordinary division because one bit can change a threshold decision.
 SIM_HD inline float divide(float a, float b) {
 #ifdef __CUDA_ARCH__
   return __fdividef(a, b);
@@ -208,7 +208,8 @@ struct Chemistry {
     const int i = id(m);
     if (state[i] != kGas) return density[i];
     const float temp = from_bf16(t);
-    return density[i] * divide(293.15f, (temp < -200.f ? -200.f : temp) + 273.15f);
+    const float kelvin = (temp < -200.f ? -200.f : temp) + 273.15f;
+    return density[i] * (293.15f / kelvin);
   }
 };
 
