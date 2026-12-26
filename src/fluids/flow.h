@@ -24,6 +24,15 @@ SIM_HD inline int exchange_index(Grid g, int i) { return i - g.x(i) * g.nz; }
 
 SIM_HD inline float bound_delta(float delta) { return fminf(1.f, fmaxf(-1.f, delta)); }
 
+SIM_HD inline float limit_speed(float speed, float reduced) {
+#ifdef __CUDA_ARCH__
+  return copysignf(fmaxf(reduced, 0.f), speed);
+#else
+  // GCC can inline the quiet comparison. Keep the velocity sign even at zero.
+  return copysignf(std::isgreater(reduced, 0.f) ? reduced : 0.f, speed);
+#endif
+}
+
 struct Changes {
   const uint8_t* previous{};
   const uint16_t* temperature{};
@@ -95,7 +104,7 @@ struct FaceBuffers {
     if (!threshold) return speed;
     const float reduced = immediate ? chem.multiply_add(-mobility[face] * dt, threshold[face], fabsf(speed))
                                     : fabsf(speed) - threshold[face];
-    return copysignf(fmaxf(reduced, 0.f), speed);
+    return limit_speed(speed, reduced);
   }
 };
 

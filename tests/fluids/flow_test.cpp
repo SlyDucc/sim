@@ -4,9 +4,26 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <numeric>
 
 namespace {
+
+bool check_face_thresholds(const sim::Chemistry& chem) {
+  constexpr float kOne = 1.f;
+  using Limits = std::numeric_limits<float>;
+  constexpr float kTiny = Limits::denorm_min();
+  for (const bool immediate : {false, true}) {
+    for (const float threshold : {0.f, 0.25f, Limits::infinity(), Limits::quiet_NaN(), Limits::signaling_NaN()}) {
+      for (const float speed : {-1.f, -0.25f, -kTiny, -0.f, 0.f, kTiny, 0.25f, 1.f}) {
+        const sim::fluid::FaceBuffers<const float> faces{&kOne, &speed, &threshold, immediate};
+        const float expected = copysignf(fmaxf(fabsf(speed) - threshold, 0.f), speed);
+        if (sim::float_bits(faces.correct(chem, 0, -0.f, 1.f)) != sim::float_bits(expected)) return false;
+      }
+    }
+  }
+  return true;
+}
 
 struct Host {
   template <class Fn>
@@ -33,6 +50,10 @@ int main() {
   chem.viscosity = kViscosity;
   chem.tick_s = &kTick;
   chem.cell_size_m = &kSpacing;
+  if (!check_face_thresholds(chem)) {
+    std::cerr << "Fluid threshold changed a velocity or the sign of zero\n";
+    return 1;
+  }
   uint8_t material[kVolume], age[kVolume], burn[kVolume]{}, moisture[kVolume]{}, previous[kVolume];
   uint16_t temp[kVolume], light[kVolume]{}, odor[kVolume / 8]{}, sound[kVolume / 8]{};
   int8_t charge[kVolume]{};

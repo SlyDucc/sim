@@ -42,5 +42,6 @@ check resolve-powder tests/movement/resolve_proof.cpp -DPOWDER
 check exchange tests/movement/exchange_proof.cpp
 check cycle tests/fluids/cycle_proof.cpp
 check relaxation tests/fluids/relaxation_proof.cpp
+check threshold tests/fluids/threshold_proof.cpp
 check bfloat16 tests/worlds/bfloat16_proof.cpp
 echo "Physics proofs passed."
