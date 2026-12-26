@@ -52,6 +52,7 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Added [proof coverage](reference/physics-verification.md#proof-coverage) and [commands](../README.md#verification).
 - Linked the [maintenance instructions](../proofs/SKILL.md) from the [agent notes](../AGENTS.md).
 - Added the [native fluid benchmark](reference/performance-and-benchmarking.md#native-fluid-benchmark).
+- Added counterflow to the [pressure measurements](reference/performance-and-benchmarking.md#pressure-accuracy).
 - Defined [pressure relaxation checks](reference/physics-verification.md#pressure-relaxation) and their limits.
 - Recorded the [bfloat16 rounding limits](reference/physics-verification.md#storage-precision) and device checks.
 - Documented the [pressure comparison](reference/performance-and-benchmarking.md#pressure-accuracy).
