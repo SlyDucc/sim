@@ -43,3 +43,4 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Described [diagonal paths and pressure](reference/material-physics.md) and [replay](reference/determinism-and-parity.md).
 - Linked [agent checks](reference/agent-interface.md) and [CUDA checks](reference/cuda-style-guide.md) to those criteria.
 - Clarified how to [compare timings after a physics change](reference/performance-and-benchmarking.md).
+- Documented [pull requests](../AGENTS.md#pull-requests) in the agent notes and [README](../README.md#contributing).

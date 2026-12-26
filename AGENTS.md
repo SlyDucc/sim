@@ -15,6 +15,14 @@ Read `README.md` and `docs/adr/` for the design.
 | `experiments/` | One-off scripts, benchmarks, and results. Do not import from here. |
 | `docs/` | `OKF` documentation bundle: ADRs, tutorials, how-to guides, reference, and explanation |
 
+## Pull requests
+
+Use a GitHub pull request for every change to `main`, including documentation and configuration.
+
+1. Create a branch from the latest `main`. Commit and push only to that branch.
+2. Open a pull request against `main` on GitHub.
+3. Wait for the checks to pass, then merge the pull request on GitHub.
+
 ## Documentation
 
 - Follow `docs/reference/ste-style-guide.md` and `docs/reference/okf-bundle-spec.md`.

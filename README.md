@@ -120,6 +120,10 @@ See [performance and benchmarking](docs/reference/performance-and-benchmarking.m
 For the optional [index and bound checks](tests/agents/contract_proofs.cpp), install the Z3 C++ headers and library.
 Then run `scripts/build_cpp.sh -DSIM_VERIFY_CONTRACTS=ON`.
 
+## Contributing
+
+Use a [pull request](AGENTS.md#pull-requests) for every change to `main`.
+
 ## Check style
 
 Follow the [C++ and CUDA style guide](docs/reference/cuda-style-guide.md).
