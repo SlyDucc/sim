@@ -45,8 +45,9 @@ Coefficients prepare(const Exec& exec, const Batch& batch, std::byte* data) {
   exec.each("catalog", 1, chem.kinds * chem.kinds, [=] SIM_DEVICE(int, int i) {
     shares[i] = heat_share(chem, i / chem.kinds, i % chem.kinds);
     if (i < chem.kinds) {
-      int rank = 1;
-      for (int j = 0; j < chem.kinds; ++j) rank += chem.density[i] > chem.density[j];
+      // Gases rank below liquids. Each liquid excludes itself, so its rank fits in a byte even with 256 materials.
+      int rank = 0;
+      for (int j = 0; j < chem.kinds; ++j) rank += chem.state[j] == kGas || chem.density[i] > chem.density[j];
       ranks[i] = chem.state[i] == kGas ? 0 : (chem.state[i] == kSolid ? 255 : rank);
     }
   });
