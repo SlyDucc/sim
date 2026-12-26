@@ -12,6 +12,7 @@ Read `README.md` and `docs/adr/` for the design.
 | :--- | :--- |
 | `src/` | C++ and CUDA files together in one directory per feature |
 | `tests/` | Native checks in the same feature directories as the source |
+| `proofs/` | Lean models and [instructions for changes to physics rules](proofs/SKILL.md) |
 | `scripts/` | Build, setup, and check scripts |
 | `experiments/` | One-off scripts, benchmarks, and results. Do not import from here. |
 | `docs/` | `OKF` documentation bundle: ADRs, tutorials, how-to guides, reference, and explanation |

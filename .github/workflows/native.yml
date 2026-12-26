@@ -21,6 +21,16 @@ jobs:
       - run: scripts/build_cpp.sh -DSIM_VERIFY_CONTRACTS=ON
       - run: scripts/check_install.sh cpp
 
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/setup_proofs.sh
+      - run: scripts/check_proofs.sh
+
   cuda:
     if: >-
       vars.CUDA_RUNNER != '' &&
