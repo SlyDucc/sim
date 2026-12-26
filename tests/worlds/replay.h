@@ -311,6 +311,67 @@ void check_flow_batch(Run run) {
 }
 
 template <class Run>
+void check_reserved_flow(Run run) {
+  const auto g = sim::make_grid(6, 6, 6, 4);
+  sim::Worlds worlds(g);
+  const auto water = sim::material_id("water"), air = sim::material_id("air");
+  const int drop = g.index(1, 1, 1), sand = g.index(1, 1, 4), gas = g.index(4, 1, 1);
+  const int ring = g.index(3, 4, 3), across = g.index(4, 4, 3);
+  const int sites[] = {drop, sand, gas, ring};
+  const int partners[] = {drop + g.nz, sand + g.nz, gas + 1, across};
+  const auto count = static_cast<size_t>(g.n) * g.worlds;
+  std::vector<uint8_t> reserved(count);
+  std::fill_n(worlds.cells().material, count, sim::material_id("bedrock"));
+  for (int w = 0; w < g.worlds; ++w) {
+    // This key selects the gas pair for diffusion at tick four. The rate skips Flow at tick five.
+    worlds.keys()[w] = {0, 53488};
+    worlds.ticks()[w] = w == 3 ? 5 : 4;
+    const auto c = worlds.cells().world(g, w);
+    c.material[drop] = c.material[sand] = c.material[gas] = air;
+    c.material[drop + g.nz] = water;
+    c.material[sand + g.nz] = sim::material_id("sand");
+    c.material[gas + 1] = sim::material_id("steam");
+    for (int i : {ring, ring + 1, across, across + 1}) c.material[i] = water;
+    for (size_t j = 0; j < std::size(sites); ++j) {
+      c.charge[sites[j]] = 17;
+      if (w != 0) reserved[w * g.n + (w == 1 ? sites[j] : partners[j])] = 7;
+    }
+  }
+  worlds.enable_flow();
+  const int vertical = (g.ny - 1) * g.nz + g.nz + 1;
+  for (int w = 0; w < g.worlds; ++w) {
+    const auto c = worlds.cells().world(g, w);
+    c.exchange_displacement[vertical] = -0.99f;
+    for (auto* field : {c.displacement, c.velocity_m_s}) {
+      field[ring] = field[2 * g.n + across] = 1;
+      field[ring + 1] = field[2 * g.n + ring] = -1;
+    }
+  }
+  auto before = worlds;
+  const auto mask = reserved;
+  sim::Schedule plan{.count = 1, .ops = {sim::Operation::Flow}, .rates = {2}};
+  run(worlds, plan, std::span(reserved));
+  if (reserved != mask || digest(worlds, 3) != digest(before, 3)) {
+    throw std::runtime_error("Flow changed the reservation mask or a skipped world");
+  }
+  for (int w = 0; w < 3; ++w) {
+    const auto c = worlds.cells().world(g, w);
+    if (parcels(worlds, w) != parcels(before, w)) throw std::runtime_error("Reserved flow lost a parcel");
+    for (size_t j = 0; j < std::size(sites); ++j) {
+      const int expected = w == 0 ? partners[j] : sites[j];
+      if (c.charge[expected] != 17) {
+        throw std::runtime_error("Flow misplaced parcel at site " + std::to_string(expected) + " in world " +
+                                 std::to_string(w) + ", charge " + std::to_string(c.charge[expected]));
+      }
+    }
+    if (c.exchange_m_s[vertical] != 0 || c.exchange_displacement[vertical] != 0 || c.velocity_m_s[ring] != 0 ||
+        c.displacement[ring] != 0 || (w != 0 && c.velocity_m_s[ring + 1] >= 0)) {
+      throw std::runtime_error("Flow reset the wrong faces at a reservation");
+    }
+  }
+}
+
+template <class Run>
 void check_static_pressure(Run run) {
   const auto g = sim::make_grid(6, 6, 6, 3);
   sim::Worlds worlds(g);

@@ -209,7 +209,7 @@ void advance(const Exec& exec, Batch batch, Schedule plan, Workspace ws, Coeffic
           fluid::solve(exec, p, plan.iterations, batch.projection);
           break;
         case Operation::Flow:
-          flow(exec, p, plan.iterations, plan.paths, 2e-5f, batch.diffusivity);
+          flow(exec, p, plan.iterations, plan.paths, 2e-5f, batch.diffusivity, batch.reserved);
           if (plan.direct) break;
           exec.each("save flow", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
             const int j = w * g.n + i;

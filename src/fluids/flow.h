@@ -323,7 +323,7 @@ void project(const Exec& exec, Pass p, int iterations, const float* interface_pa
 // One worker per column. Carry the original upper values through a swap so each
 // face sees the same parcels as the reference predictor before disjoint selection.
 template <class Exec>
-void counterflow(const Exec& exec, Pass p, uint8_t* reserved, const uint8_t* original = nullptr) {
+void counterflow(const Exec& exec, Pass p, uint8_t* reserved, const uint8_t* original, const uint8_t* locked) {
   const auto g = p.grid;
   exec.each("fluid counterflow", g.worlds, g.nx * g.nz, [=] SIM_DEVICE(int w, int col) {
     if (!p.active(w)) return;
@@ -331,13 +331,14 @@ void counterflow(const Exec& exec, Pass p, uint8_t* reserved, const uint8_t* ori
     const auto blocked = reserved + static_cast<size_t>(w) * g.n;
     const float dt = *p.chem.tick_s, dx = *p.chem.cell_size_m;
     int i = g.index(col / g.nz, 0, col % g.nz);
-    if (original) blocked[i] = 1;
+    blocked[i] = 1;
     float lower = fluid_density(c, p.chem, i);
     float mu = p.chem.viscosity[p.chem.id(c.material[i])];
     bool accepted = false;
     for (int y = 0; y < g.ny - 1; ++y, i += g.nz) {
       const int j = i + g.nz;
-      if (original) blocked[j] = !g.interior(j) || original[w * g.n + j] != c.material[j];
+      const int index = w * g.n + j;
+      blocked[j] = !g.interior(j) || (locked && locked[index]) || original[index] != c.material[j];
       const float upper = fluid_density(c, p.chem, j);
       const float next_mu = p.chem.viscosity[p.chem.id(c.material[j])];
       const int f = exchange_index(g, i);
@@ -482,16 +483,16 @@ void gas_diffusion(const Exec& exec, Pass p, float diffusivity, const uint8_t* r
 
 template <class Exec>
 void flow(const Exec& exec, Pass p, int iterations = 16, bool paths = true, float diffusivity = 2e-5f,
-          const float* per_world = nullptr) {
+          const float* per_world = nullptr, const uint8_t* locked = nullptr) {
   // After the last sweep, correction can reuse the three scalar planes. Parcels stay intact until powder moves.
   auto spills = p.scratch.get<uint8_t>(fluid::kWeightPlane);
   auto material = p.scratch.get<uint8_t>(fluid::kRoundingPlane);
   auto temperature = p.scratch.get<uint16_t>(fluid::kPressureSwapPlane);
   fluid::project<true>(exec, p, iterations, nullptr, spills, material, temperature);
-  move(exec, p, true);
+  move(exec, p, true, locked);
   // Correction is the last reader of face mobility.
   auto reserved = p.scratch.get<uint8_t>(fluid::kMobilityPlane);
-  fluid::counterflow(exec, p, reserved, material);
+  fluid::counterflow(exec, p, reserved, material, locked);
   if (paths) fluid::transport(exec, p, spills, reserved);
   fluid::diffuse(exec, p, diffusivity, reserved, reserved, per_world);
   fluid::refresh(exec, p, {.previous = material, .temperature = temperature, .reserved = reserved});
