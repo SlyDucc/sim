@@ -22,7 +22,8 @@ run_cmd
     ``Sim.Fluid.meeting, ``Sim.Fluid.ownsCycle_correct, ``Sim.Fluid.Lap.fresh, ``Sim.Fluid.Lap.carried,
     ``Sim.Fluid.perform_site, ``Sim.Fluid.rotation_result, ``Sim.Fluid.rotation_conserves,
     ``Sim.Placement.nearestEven, ``Sim.Placement.full, ``Sim.Placement.increasing, ``Sim.Placement.inBounds,
-    ``Sim.Relaxation.sameGuards, ``Sim.Relaxation.sameSweeps, ``Sim.Relaxation.neighborBounds,
+    ``Sim.Relaxation.sameGuards, ``Sim.Relaxation.sameSweeps, ``Sim.Relaxation.sameBuffers,
+    ``Sim.Relaxation.neighborBounds,
     ``Sim.BFloat16.nearestEven, ``Sim.BFloat16.finiteRange, ``Sim.BFloat16.subnormalRange,
     ``Sim.BFloat16.normalRelativeError, ``Sim.BFloat16.roundTrip]
   for name in claims do

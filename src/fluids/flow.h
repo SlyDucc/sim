@@ -24,6 +24,15 @@ SIM_HD inline int exchange_index(Grid g, int i) { return i - g.x(i) * g.nz; }
 
 SIM_HD inline float bound_delta(float delta) { return fminf(1.f, fmaxf(-1.f, delta)); }
 
+SIM_HD inline float limit_speed(float speed, float reduced) {
+#ifdef __CUDA_ARCH__
+  return copysignf(fmaxf(reduced, 0.f), speed);
+#else
+  // GCC can inline the quiet comparison. Keep the velocity sign even at zero.
+  return copysignf(std::isgreater(reduced, 0.f) ? reduced : 0.f, speed);
+#endif
+}
+
 struct Changes {
   const uint8_t* previous{};
   const uint16_t* temperature{};
@@ -112,14 +121,25 @@ struct FaceBuffers {
     if (!threshold) return speed;
     const float reduced = immediate ? chem.multiply_add(-mobility[face] * dt, threshold[face], fabsf(speed))
                                     : fabsf(speed) - threshold[face];
-    return copysignf(fmaxf(reduced, 0.f), speed);
+    return limit_speed(speed, reduced);
   }
 };
+
+SIM_HD inline float update_pressure(const Chemistry& chem, float pressure, float weight, float imbalance,
+                                    float& rounding) {
+  const float increment = chem.multiply_add(weight, imbalance, -rounding);
+  const float updated = pressure + increment;
+  rounding = (updated - pressure) - increment;
+  return updated;
+}
 
 template <class Exec, class T>
 void relax(const Exec& exec, Pass p, int iterations, FaceBuffers<T> faces, const float* step, const float* weight,
            float* rounding, float* current, float* next) {
   const auto g = p.grid;
+  if constexpr (requires { exec.relax(p, iterations, faces, weight, rounding, current, next); }) {
+    if (step && step == p.chem.tick_s && exec.relax(p, iterations, faces, weight, rounding, current, next)) return;
+  }
   // One writer per cell. Recompute the shared face corrections to avoid an extra grid per iteration.
   for (int k = 0; k < iterations; ++k) {
     exec.each("fluid relaxation", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
@@ -139,10 +159,7 @@ void relax(const Exec& exec, Pass p, int iterations, FaceBuffers<T> faces, const
         const float outgoing = faces.correct(p.chem, f, pressure - current[idx + stride], dt);
         imbalance += incoming - outgoing;
       }
-      const float increment = p.chem.multiply_add(weight[idx], imbalance, -rounding[idx]);
-      const float updated = pressure + increment;
-      next[idx] = updated;
-      rounding[idx] = (updated - pressure) - increment;
+      next[idx] = update_pressure(p.chem, pressure, weight[idx], imbalance, rounding[idx]);
     });
     auto tmp = current;
     current = next;
