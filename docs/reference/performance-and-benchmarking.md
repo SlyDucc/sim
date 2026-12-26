@@ -36,6 +36,34 @@ Measure startup, compilation, and allocation separately from steady execution.
 State whether the measurement includes checkpoint writes, validation, or world creation.
 Report wall time for the full run separately. Individual pass medians do not add up to a tick time.
 
+## Native fluid benchmark
+
+The [rollout client](../../experiments/benchmarks/rollout.cpp) times a fixed number of physics ticks.
+It runs without agents and uses the installed Sim package. It does not measure training speed.
+
+After [installing the CPU build](../../README.md#build-and-test), run these commands from the repository root.
+
+```bash
+cmake -S experiments/benchmarks -B build/bench-cpp -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$PWD/build/cpp/install"
+cmake --build build/bench-cpp
+OMP_NUM_THREADS=8 build/bench-cpp/sim_rollout cpu 8 64 12
+```
+
+For [CUDA](../../README.md#cuda), set `CUDAToolkit_ROOT` to the toolkit directory.
+Use `build/cuda/install` as the prefix, `build/bench-cuda` as the build directory, and `cuda` as the first argument.
+The three numbers give the world count, ticks per sample, and sample count.
+
+Each world starts with a pool of water on a `16×10×16` grid. Seeds start at 1000.
+The schedule uses the rates from `pass_rates_for_ticks(4)` and 16 pressure iterations.
+The client restores the initial state before every sample, including two warmups.
+It checks the final tick and compares each world's cell digest with the first warmup.
+
+Each CSV row gives the host time in milliseconds and the final cell digests in world order.
+The GPU path also reports the CUDA event interval in milliseconds. Host time includes the final wait.
+Both times exclude world creation, transfers, and digest checks.
+Compare digests between revisions on the same backend. Use full replays to locate the first difference.
+
 ## Paired comparisons
 
 1. Check both revisions against the intended rules. Save the inputs for both revisions.

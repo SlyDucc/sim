@@ -49,3 +49,4 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Updated the [README](../README.md), [agent notes](../AGENTS.md), and [agent checks](reference/agent-interface.md).
 - Added [proof coverage](reference/physics-verification.md#proof-coverage) and [commands](../README.md#verification).
 - Linked the [maintenance instructions](../proofs/SKILL.md) from the [agent notes](../AGENTS.md).
+- Added the [native fluid benchmark](reference/performance-and-benchmarking.md#native-fluid-benchmark).

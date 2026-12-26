@@ -20,6 +20,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libz3-dev
       - run: scripts/build_cpp.sh -DSIM_VERIFY_CONTRACTS=ON
       - run: scripts/check_install.sh cpp
+      - name: Check the CPU rollout benchmark
+        run: |
+          cmake -S experiments/benchmarks -B build/bench -DCMAKE_PREFIX_PATH="$PWD/build/cpp/install"
+          cmake --build build/bench
+          build/bench/sim_rollout cpu 2 4 2
 
   proofs:
     runs-on: ubuntu-24.04
@@ -43,3 +48,9 @@ jobs:
       - run: scripts/setup_cuda.sh
       - run: scripts/build_cuda.sh --fresh -DSIM_CUDA_SANITIZERS=ON -DCMAKE_BUILD_TYPE=Release
       - run: scripts/check_install.sh cuda
+      - name: Check the CUDA rollout benchmark
+        run: |
+          export CUDAToolkit_ROOT="$PWD/vendor/cuda-12.9.1"
+          cmake -S experiments/benchmarks -B build/bench -DCMAKE_PREFIX_PATH="$PWD/build/cuda/install"
+          cmake --build build/bench
+          build/bench/sim_rollout cuda 2 4 2
