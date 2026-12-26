@@ -44,3 +44,6 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Linked [agent checks](reference/agent-interface.md) and [CUDA checks](reference/cuda-style-guide.md) to those criteria.
 - Clarified how to [compare timings after a physics change](reference/performance-and-benchmarking.md).
 - Documented [pull requests](../AGENTS.md#pull-requests) in the agent notes and [README](../README.md#contributing).
+- Recorded the verification decision in [ADR 0004](adr/0004-physics-verification.md) and the [ADR index](adr/index.md).
+- Linked [physics verification](reference/physics-verification.md) from the [reference index](reference/index.md).
+- Updated the [README](../README.md), [agent notes](../AGENTS.md), and [agent checks](reference/agent-interface.md).
