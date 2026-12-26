@@ -25,6 +25,7 @@ jobs:
           cmake -S experiments/benchmarks -B build/bench -DCMAKE_PREFIX_PATH="$PWD/build/cpp/install"
           cmake --build build/bench
           build/bench/sim_rollout cpu 2 4 2
+          build/bench/sim_rollout cpu 2 4 2 8
 
   proofs:
     runs-on: ubuntu-24.04
@@ -54,3 +55,4 @@ jobs:
           cmake -S experiments/benchmarks -B build/bench -DCMAKE_PREFIX_PATH="$PWD/build/cuda/install"
           cmake --build build/bench
           build/bench/sim_rollout cuda 2 4 2
+          build/bench/sim_rollout cuda 2 4 2 8

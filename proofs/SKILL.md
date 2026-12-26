@@ -1,6 +1,6 @@
 ---
 name: physics-contracts
-description: Check placement, actions, movement, parcel exchange, fluid cycles, and pressure sweeps.
+description: Check placement, actions, movement, parcel exchange, fluid cycles, pressure sweeps, and bfloat16.
 ---
 
 # Physics contracts
@@ -16,6 +16,7 @@ The last source review used `f3950c88f603c68c928db3db9048cabe94538784`.
 | `movement/movement.h`, `worlds/state.h` | `exchange`, `load`, `store` | `Transport.lean`, `exchange_proof.cpp` |
 | `fluids/flow.h` | `owns_cycle` | `cycle_proof.cpp` |
 | `fluids/flow.h` | `project`, `solve`, `relax` | `Relaxation.lean`, `relaxation_proof.cpp` |
+| `worlds/state.h` | `to_bf16`, `from_bf16` | `BFloat16.lean`, `bfloat16_proof.cpp`, `bfloat16_test.cu` |
 
 For pressure checks, `ShellSite::each` uses the array length of the pass name as a template parameter.
 ESBMC 8.9 can otherwise merge different lambdas in `project` into one callback.

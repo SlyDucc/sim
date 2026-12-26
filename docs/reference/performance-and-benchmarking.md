@@ -64,6 +64,30 @@ The GPU path also reports the CUDA event interval in milliseconds. Host time inc
 Both times exclude world creation, transfers, and digest checks.
 Compare digests between revisions on the same backend. Use full replays to locate the first difference.
 
+### Pressure accuracy
+
+The optional final argument changes the pressure iteration count for the benchmark.
+The following command measures eight sweeps against the default of 16.
+
+```bash
+OMP_NUM_THREADS=8 build/bench-cpp/sim_rollout cpu 8 64 12 8
+```
+
+The CSV still contains only the requested run. After timing, the client repeats both schedules one tick at a time.
+It checks that the requested replay ends with the same per-world digests as the timed run.
+It writes the following values to standard error.
+
+| Name | Meaning |
+| :--- | :--- |
+| `first_material_tick` | First tick with any unequal material IDs, starting at 1. Zero means no difference. |
+| `max_material_differences` | Largest number of unequal material IDs in one tick across the batch |
+| `max_pressure_delta_pa` | Largest absolute pressure difference in pascals |
+| `max_velocity_delta_m_s` | Largest absolute difference in a velocity component in meters per second |
+
+Use 16 as a control. All four values must be zero.
+An observed maximum describes that run only. A material difference rules out an exact optimization for that input.
+See [storage precision](physics-verification.md#storage-precision) for the separate rounding bounds.
+
 ## Paired comparisons
 
 1. Check both revisions against the intended rules. Save the inputs for both revisions.
