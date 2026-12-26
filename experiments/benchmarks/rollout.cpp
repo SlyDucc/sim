@@ -1,8 +1,12 @@
+#include <algorithm>
 #include <charconv>
 #include <chrono>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -87,11 +91,57 @@ Timing gpu(sim::Worlds& worlds, sim::Schedule plan) {
 }
 #endif
 
+double difference(float a, float b) {
+  const double delta = std::abs(static_cast<double>(a) - b);
+  if (!std::isfinite(delta)) throw std::runtime_error("Nonfinite pressure or velocity in replay");
+  return delta;
+}
+
+void compare_pressure(decltype(cpu)* run, const sim::Worlds& initial, sim::Schedule plan,
+                      std::span<const uint64_t> expected) {
+  const int ticks = plan.ticks;
+  plan.ticks = 1;
+  auto baseline = plan;
+  baseline.iterations = sim::Schedule{}.iterations;
+  auto reference = initial, candidate = initial;
+  const auto grid = initial.grid();
+  const size_t cells = static_cast<size_t>(grid.worlds) * grid.n;
+  int first_material_tick = 0;
+  size_t max_material_differences = 0;
+  double max_pressure = 0, max_velocity = 0;
+  for (int t = 0; t < ticks; ++t) {
+    run(reference, baseline);
+    run(candidate, plan);
+    const auto a = reference.cells(), b = candidate.cells();
+    size_t differences = 0;
+    for (size_t i = 0; i < cells; ++i) {
+      differences += a.material[i] != b.material[i];
+      max_pressure = std::max(max_pressure, difference(a.pressure_pa[i], b.pressure_pa[i]));
+    }
+    for (size_t i = 0; i < 3 * cells; ++i) {
+      max_velocity = std::max(max_velocity, difference(a.velocity_m_s[i], b.velocity_m_s[i]));
+    }
+    if (differences && !first_material_tick) first_material_tick = t + 1;
+    max_material_differences = std::max(max_material_differences, differences);
+  }
+  for (int w = 0; w < grid.worlds; ++w) {
+    if (candidate.ticks()[w] != ticks || replay::digest(candidate, w) != expected[w]) {
+      throw std::runtime_error("Single-tick replay differs from timed rollout in world " + std::to_string(w));
+    }
+  }
+  std::cerr << "Pressure comparison baseline_iterations=" << baseline.iterations << " iterations=" << plan.iterations
+            << " first_material_tick=" << first_material_tick
+            << " max_material_differences=" << max_material_differences << " max_pressure_delta_pa=" << max_pressure
+            << " max_velocity_delta_m_s=" << max_velocity << '\n';
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   try {
-    if (argc != 5) throw std::invalid_argument("Usage: sim_rollout cpu|cuda WORLDS TICKS SAMPLES");
+    if (argc != 5 && argc != 6) {
+      throw std::invalid_argument("Usage: sim_rollout cpu|cuda WORLDS TICKS SAMPLES [ITERATIONS]");
+    }
     const std::string_view backend = argv[1];
     auto run = cpu;
     if (backend == "cuda") {
@@ -106,6 +156,7 @@ int main(int argc, char** argv) {
     const int count = positive(argv[2]), ticks = positive(argv[3]), samples = positive(argv[4]);
     auto plan = sim::pass_rates_for_ticks(4);
     plan.ticks = ticks;
+    if (argc == 6) plan.iterations = positive(argv[5]);
     const auto initial = pools(count);
     std::vector<uint64_t> expected(count);
     std::cout << "backend,worlds,ticks,sample,wall_ms,device_ms,digest\n";
@@ -127,6 +178,7 @@ int main(int argc, char** argv) {
       for (int w = 0; w < count; ++w) std::cout << (w ? ':' : ',') << std::hex << expected[w];
       std::cout << std::dec << '\n';
     }
+    if (argc == 6) compare_pressure(run, initial, plan, expected);
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;

@@ -105,6 +105,32 @@ Both projection paths must set the weight and pressure to zero for a solid or li
 This check covers one active world and a positive finite tick duration.
 The [flow test](../../tests/fluids/flow_test.cpp) runs the native solver on the whole grid.
 
+## Storage precision
+
+Sim stores some cell fields, including temperature, in `bfloat16`.
+The [conversion](../../src/worlds/state.h) rounds a binary32 value to the nearest representable value.
+At a tie, it chooses the value with an even low bit. It preserves the sign of zero and infinity.
+All NaNs become the quiet NaN `0x7fc0`.
+
+The [Lean proof](../../proofs/BFloat16.lean) uses the binary32 bits after removing the sign.
+The following bounds apply to one conversion.
+
+| Input magnitude | Guarantee |
+| :--- | :--- |
+| Zero or subnormal | Absolute error at most 2⁻¹³⁴, including values that round to zero |
+| Normal, less than `0x7f7f8000` | Relative error at most 1/256, including a carry into the next exponent |
+| `0x7f7f8000` through `0x7f7fffff` | The finite input rounds to infinity |
+
+For a subnormal, 32,768 binary32 increments of 2⁻¹⁴⁹ give the absolute limit.
+At its own exponent, a normal input has at least 8,388,608 binary32 increments.
+The proof compares both significands on that scale.
+Repeated rounding, heat exchange, and comparisons between densities can change later results.
+The bound gives no limit on the error across a rollout.
+
+[ESBMC](../../tests/worlds/bfloat16_proof.cpp) checks the shared implementation against the magnitude formula.
+The [CUDA test](../../tests/worlds/bfloat16_test.cu) compares all binary32 inputs with CUDA rounding and Sim's NaN rule.
+It also checks the bits from decoding all 65,536 stored values.
+
 ## Order of checks
 
 1. Specify the invariant, valid inputs, and operations that can change the quantity.
