@@ -35,8 +35,8 @@ struct Changes {
     return changed ? changed[base + i] : !previous || c.material[i] != previous[base + i];
   }
 
-  SIM_HD bool reset(Grid g, const Cells& c, int base, int i) const {
-    return reserved ? g.interior(i) && reserved[base + i] : edited(c, base, i);
+  SIM_HD bool reset(const Cells& c, int base, int i, bool interior) const {
+    return reserved ? interior && reserved[base + i] : edited(c, base, i);
   }
 
   SIM_HD bool rebuild(const Cells& c, int base, int i) const {
@@ -54,26 +54,36 @@ void refresh(const Exec& exec, Pass p, Changes changes) {
     if (!p.active(w)) return;
     const auto c = p.cells.world(g, w);
     const int base = w * g.n;
+    const int x = col / g.nz, z = col % g.nz;
+    const bool inside_x = x > 0 && x + 1 < g.nx, inside_z = z > 0 && z + 1 < g.nz;
+    const int dx = x + 1 == g.nx ? g.ny * g.nz - g.n : g.ny * g.nz;
+    const int dz = z + 1 == g.nz ? 1 - g.nz : 1;
+    // The positive vertical face wraps from the top row to the bottom row.
+    bool above = changes.reset(c, base, g.index(x, 0, z), false);
     float load = 0;
     bool ceiling = true, dirty = false;
     for (int y = g.ny - 1; y >= 0; --y) {
-      const int i = g.index(col / g.nz, y, col % g.nz);
-      const float rho = g.interior(i) ? fluid_density(c, p.chem, i) : 0.f;
+      const int i = g.index(x, y, z);
+      const bool inside_y = y > 0 && y + 1 < g.ny;
+      const bool interior = inside_x && inside_y && inside_z;
+      const float rho = interior ? fluid_density(c, p.chem, i) : 0.f;
       const float mass = rho * (kGravity * *p.chem.cell_size_m);
       const float head = ceiling && p.chem.state[p.chem.id(c.material[i])] == kGas ? mass * (g.ny - 2 - y) : 0.f;
       load = mass > 0 ? load + mass + head : 0.f;
       ceiling = rho == 0;
       dirty = changes.rebuild(c, base, i) || (mass > 0 && dirty);
       if (dirty) c.pressure_pa[i] = load - 0.5f * mass;
-      const bool reset = changes.reset(g, c, base, i);
+      const bool reset = changes.reset(c, base, i, interior);
+      const bool neighbor[] = {changes.reset(c, base, i + dx, x < g.nx - 2 && inside_y && inside_z), above,
+                               changes.reset(c, base, i + dz, inside_x && inside_y && z < g.nz - 2)};
+      above = reset;
       for (int a = 0; a < 3; ++a) {
-        const int j = g.roll(i, a, 1);
-        if (!reset && !changes.reset(g, c, base, j)) continue;
+        if (!reset && !neighbor[a]) continue;
         const size_t face = static_cast<size_t>(a) * g.n + i;
         c.velocity_m_s[face] = 0;
         c.displacement[face] = 0;
         if (a == 1 && y + 1 < g.ny) {
-          const int f = exchange_index(g, i);
+          const int f = i - x * g.nz;
           c.exchange_m_s[f] = 0;
           c.exchange_displacement[f] = 0;
         }

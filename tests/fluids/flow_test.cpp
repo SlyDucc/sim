@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <iostream>
 #include <numeric>
+#include <vector>
+
+#include "worlds/worlds.h"
 
 namespace {
 
@@ -17,9 +20,57 @@ struct Host {
   }
 };
 
+bool check_incident_faces(sim::Grid g, sim::Cells c, int site, bool reserved) {
+  const bool reset = !reserved || g.interior(site);
+  for (int a = 0; a < 3; ++a) {
+    const int incoming = g.roll(site, a, -1);
+    for (int i = 0; i < g.n; ++i) {
+      const float expected = reset && (i == site || i == incoming) ? 0.f : 1.f;
+      const int face = a * g.n + i;
+      if (c.velocity_m_s[face] != expected || c.displacement[face] != expected) return false;
+      if (a == 1 && g.y(i) + 1 < g.ny) {
+        const int f = (g.x(i) * (g.ny - 1) + g.y(i)) * g.nz + g.z(i);
+        if (c.exchange_m_s[f] != expected || c.exchange_displacement[f] != expected) return false;
+      }
+    }
+  }
+  return true;
+}
+
+bool check_refresh_faces() {
+  const auto g = sim::make_grid(6, 8, 4);
+  sim::Worlds world(g);
+  world.enable_flow();
+  const auto c = world.cells();
+  const int vertical = g.n - g.nx * g.nz;
+  std::vector<uint8_t> edited(g.n), reload(g.n);
+  sim::Phase phase{.active = true};
+  const sim::Pass pass{g, c, sim::default_catalog(), {}, &phase};
+  for (bool reserved : {false, true}) {
+    sim::fluid::Changes changes{.reserved = reserved ? edited.data() : nullptr,
+                                .changed = reserved ? nullptr : edited.data(),
+                                .reload = reload.data()};
+    for (int site = 0; site < g.n; ++site) {
+      std::fill_n(c.velocity_m_s, 3 * g.n, 1.f);
+      std::fill_n(c.displacement, 3 * g.n, 1.f);
+      std::fill_n(c.exchange_m_s, vertical, 1.f);
+      std::fill_n(c.exchange_displacement, vertical, 1.f);
+      edited[site] = 1;
+      sim::fluid::refresh(Host{}, pass, changes);
+      edited[site] = 0;
+      if (!check_incident_faces(g, c, site, reserved)) {
+        std::cerr << "Wrong face reset for " << (reserved ? "reserved" : "changed") << " site " << site << '\n';
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 int main() {
+  if (!check_refresh_faces()) return 1;
   constexpr sim::Grid kGrid{6, 6, 6, 216, 1};
   constexpr int kVolume = kGrid.n, kFaces = kGrid.n - kGrid.nx * kGrid.nz;
   constexpr int8_t kState[] = {sim::kGas, sim::kSolid, sim::kLiquid, sim::kLiquid, sim::kGas};
