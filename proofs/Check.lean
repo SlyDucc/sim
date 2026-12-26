@@ -1,6 +1,7 @@
 import Lean
 import Transport
 import Placement
+import Relaxation
 
 open Lean Sim.Transport
 
@@ -8,7 +9,8 @@ run_cmd
   let claims := [
     ``Pairing.take, ``Phase.fixed, ``Phase.reciprocal, ``Phase.collision_free, ``Phase.single_writer,
     ``Phase.transport, ``Closed.conserves, ``run_conserves, ``count_conserved, ``batch_project, ``batch_reindex,
-    ``Sim.Placement.nearestEven, ``Sim.Placement.full, ``Sim.Placement.increasing, ``Sim.Placement.inBounds]
+    ``Sim.Placement.nearestEven, ``Sim.Placement.full, ``Sim.Placement.increasing, ``Sim.Placement.inBounds,
+    ``Sim.Relaxation.sameGuards, ``Sim.Relaxation.sameSweeps, ``Sim.Relaxation.neighborBounds]
   for name in claims do
     for dependency in ← collectAxioms name do
       unless #[``propext, ``Classical.choice, ``Quot.sound].contains dependency do
