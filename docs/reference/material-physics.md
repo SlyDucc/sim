@@ -8,7 +8,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T13:02:00-05:00"
+  at: "2026-12-26T22:09:27Z"
 stale_after: "2027-06-26"
 ---
 
@@ -87,6 +87,13 @@ Keep each key stable and add the number of completed ticks to each start tick.
 A direct pass uses its supplied key and phase. A scheduled pass derives its key from the tick and pass position.
 
 ## Movement
+
+Use `Batch::reserved` to hold parcels in place during `Move`, `Powder`, `Diffuse`, and `Flow`.
+Supply one byte per site in `[worlds,X,Y,Z]` order. A nonzero byte reserves the site.
+Sim reads the mask without changing it. A null pointer leaves all sites available to the movement rules.
+
+An active `Flow` pass clears velocity and displacement on faces that touch a reserved interior site.
+The pressure solver still uses the fluid at that site. Use a solid material to block pressure.
 
 During block movement, each parcel changes places with at most one other parcel in its block.
 A diagonal slide needs a shortest route through cells that share faces.
