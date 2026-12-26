@@ -8,7 +8,7 @@ mkdir -p "$LEAN_PATH"
 (
   cd proofs
   lean --version
-  for module in Transport Placement Relaxation BFloat16; do
+  for module in Transport Cycles CycleSearch Rotation Placement Relaxation BFloat16; do
     lean -DwarningAsError=true -o "$LEAN_PATH/$module.olean" "$module.lean"
   done
   lean -DwarningAsError=true Check.lean
@@ -83,6 +83,7 @@ check resolve tests/movement/resolve_proof.cpp
 check resolve-powder tests/movement/resolve_proof.cpp -DPOWDER
 check exchange tests/movement/exchange_proof.cpp
 check cycle tests/fluids/cycle_proof.cpp
+unwind=5 check rotation tests/fluids/rotation_proof.cpp
 check relaxation tests/fluids/relaxation_proof.cpp
 check bfloat16 tests/worlds/bfloat16_proof.cpp
 echo "Physics proofs passed."

@@ -43,7 +43,8 @@ Count duplicates. Checking material totals alone would miss a swap that left the
 3. An accepted pair names each endpoint as the source for the other.
    The smaller cell index performs the exchange once. A site without a partner keeps its parcel.
 4. A directed fluid cycle with two or more sites has one owner, the smallest cell index in that cycle.
-   A path into the cycle cannot take one of its parcels.
+   The owner carries each parcel to its target and marks each cycle site as reserved.
+   A path into the cycle cannot take one of its parcels. A site that targets itself stays fixed.
 
 These rules preserve the collection of complete parcels through any sequence of closed passes.
 Reactions, growth, eating, heat transfer, and boundary changes can change parcel fields.
@@ -59,7 +60,7 @@ Use the [replay criteria](determinism-and-parity.md) for comparisons across devi
 ## Proof coverage
 
 [Lean](../../proofs/) checks mathematical models. ESBMC checks functions from the shared headers as C++20.
-The [script](../../scripts/check_proofs.sh) keeps loop checks active with an unwinding bound of 10.
+The [script](../../scripts/check_proofs.sh) keeps loop checks active with a default unwinding bound of 10.
 It uses Bitwuzla for bit vectors and floating-point operations. Logs go to `build/proofs/`.
 
 | Rule | Check | Inputs and limits |
@@ -73,6 +74,8 @@ It uses Bitwuzla for bit vectors and floating-point operations. Logs go to `buil
 | Swap choices | [ESBMC](../../tests/movement/resolve_proof.cpp) | Eight local sites, both mirrors and both pass modes |
 | Parcel transfer | [ESBMC](../../tests/movement/exchange_proof.cpp) | Two of eight sites, with or without moisture |
 | Cycle owner | [ESBMC](../../tests/fluids/cycle_proof.cpp) | Every map from eight sites to those sites |
+| Fluid cycles | [Lean](../../proofs/Cycles.lean) | Any finite map of sites to sites in the same world |
+| Parcel rotation | [ESBMC](../../tests/fluids/rotation_proof.cpp) | All four-site maps with or without moisture |
 | Closed passes | [Lean](../../proofs/Transport.lean) | Any finite sequence of permutations, including paired moves |
 
 The command check reads any motion column and any of four vocal channels.
@@ -94,7 +97,6 @@ Each change must fail its specific assertion.
 The block checks use grids of `4×4×4`, `10×8×6`, `16×10×16`, and `32×16×32`.
 The [Z3 checks](../../tests/agents/contract_proofs.cpp) cover the axis formula for any valid even extent.
 The resolver uses local indices for the eight physical sites. A reserved source of `-1` means no move.
-The cycle check covers owner selection. A fluid rotation must still move every parcel exactly once.
 
 Lean assumes that cell indices and block addresses map back to each other.
 It constructs reciprocal pairs from ordered proposals and proves that locked sites stay fixed.
@@ -104,6 +106,25 @@ It also proves that a batch gives the same answer as separate runs when each wor
 The checks cover specific rules. They do not establish that every call uses valid buffers or a correct schedule.
 The [native tests](agent-interface.md#verification-scope) exercise complete calls.
 Run them on the GPU to test device code, stream ordering, and memory access.
+
+## Fluid cycles
+
+The [fluid pass](../../src/fluids/flow.h) chooses one target for each site before it moves any parcel.
+For targets `[1, 0, 1]`, sites 0 and 1 exchange parcels. Site 2 keeps its parcel even though it targets site 1.
+
+The [search proof](../../proofs/CycleSearch.lean) follows the slow and fast cursors in `owns_cycle`.
+For a map of `n` sites, the search stops within `n` visits by the slow cursor.
+Only the least index of a cycle with two or more sites starts a rotation.
+Each moving site has exactly one writer.
+
+The [rotation proof](../../proofs/Rotation.lean) follows the parcel that the owner saves before each store.
+The first return to the owner completes the cycle. Each destination receives its predecessor's original parcel.
+Any order that runs each candidate once gives the same result and preserves all complete parcels.
+
+The native rotation check supplies all 256 target maps on four sites to the second callback in `transport`.
+It runs the candidates in index order with empty reservations and an unwinding bound of five.
+It checks every parcel field, reservations, light, and dig progress against a separate walk from the destination.
+These checks assume valid, fixed targets. They exclude target selection, compiler output, and GPU scheduling.
 
 ## Pressure relaxation
 
