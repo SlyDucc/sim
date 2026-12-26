@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include "push_pressure.h"
+
 namespace {
 
 void check(bool ok, const char* why) {
@@ -196,6 +198,15 @@ void test_zero_ticks(bool flow) {
         "wrong inventory or signal row");
 }
 
+void test_push_pressure() {
+  sim::Environment env{sim::make_grid(8, 6, 6, 3), 3};
+  env.flow = true;
+  Fixture f(env);
+  sim::test::prepare_pushes(env, f.in, f.motion, f.interaction);
+  f.run(0);
+  sim::test::check_pushes(env, f.out.cells.read());
+}
+
 void test_push(bool flow) {
   sim::Environment env{sim::make_grid(6, 6, 6, 2), 2};
   env.flow = flow;
@@ -289,6 +300,7 @@ void test_dimensions() {
 
 int main() {
   try {
+    test_push_pressure();
     test_rejections();
     test_dimensions();
     for (const bool flow : {false, true}) {

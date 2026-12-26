@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "agents/environment.cuh"
+#include "push_pressure.h"
 
 namespace {
 
@@ -111,6 +112,18 @@ void run(bool flow, int channels) {
     check(cells.temp[pushed] == start.cells.temp[beyond] && cells.charge[pushed] == -3 && cells.age[pushed] == 47 &&
               cells.material[beyond] == sim::material_id("sand"),
           "CUDA push lost the displaced air parcel");
+    current.upload(before);
+  } else {
+    auto input = before;
+    std::vector<uint8_t> codes(interactions.span().size());
+    sim::test::prepare_pushes(host, sim::bind_state(host, input), rows, codes);
+    current.upload(input);
+    motion.upload(rows);
+    interactions.upload(codes);
+    signal.upload(voices);
+    sim::step_cuda(env, in.read(), actions, out, 0, work.span(), stream);
+    auto result = next.read();
+    sim::test::check_pushes(host, sim::bind_state(host, result).cells.read());
     current.upload(before);
   }
 
