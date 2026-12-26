@@ -10,7 +10,9 @@ The last source review used `f3950c88f603c68c928db3db9048cabe94538784`.
 
 | Source under `src/` | Functions | Checks |
 | :--- | :--- | :--- |
-| `agents/actions.h` | `clip`, `control`, `interaction` | `actions_proof.cpp` |
+| `agents/actions.h` | `clip`, `control`, `interaction`, `Command`, `step`, `vocal` | `actions_proof.cpp` |
+| `agents/reset.h`, `agents/types.h` | `reset_batch`, `place`, `initialize`, `BodyFields::world` | `reset_proof.cpp` |
+| `agents/actions.h`, `agents/buffers.cpp` | `volume`, `check_environment` | `contract_proofs.cpp` arithmetic models |
 | `agents/reset.h` | `floor_rank` | `Placement.lean`, `floor_proof.cpp` |
 | `movement/movement.h` | `Block::index`, `Block::resolve`, `slide_path` | `owner`, `resolve`, and `slide` proofs |
 | `movement/exchange.h`, `worlds/state.h` | `exchange`, `load`, `store` | `Transport.lean`, `exchange_proof.cpp` |

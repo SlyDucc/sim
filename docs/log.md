@@ -37,6 +37,7 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Specified how a [push](reference/agent-interface.md#actions) moves both parcels and clears dig progress.
 - Added [transport checks](reference/agent-interface.md#verification-scope) for complete parcels in each world.
 - Listed the Z3 checks in the [automated tests](../README.md#verification).
+- Added [reset and command checks](reference/physics-verification.md#proof-coverage) and their negative controls.
 - Updated [ADR 0003](adr/0003-native-material-physics.md) and the [architecture](explanation/architecture-overview.md).
 - Specified commands and frames in the [agent interface](reference/agent-interface.md) and [index](reference/index.md).
 - Revised the [C++ example](../README.md#run-a-world) and [replay checks](reference/determinism-and-parity.md).
