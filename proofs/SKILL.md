@@ -13,7 +13,7 @@ The last source review used `f3950c88f603c68c928db3db9048cabe94538784`.
 | `agents/actions.h` | `clip`, `control`, `interaction` | `actions_proof.cpp` |
 | `agents/reset.h` | `floor_rank` | `Placement.lean`, `floor_proof.cpp` |
 | `movement/movement.h` | `Block::index`, `Block::resolve`, `slide_path` | `owner`, `resolve`, and `slide` proofs |
-| `movement/movement.h`, `worlds/state.h` | `exchange`, `load`, `store` | `Transport.lean`, `exchange_proof.cpp` |
+| `movement/exchange.h`, `worlds/state.h` | `exchange`, `load`, `store` | `Transport.lean`, `exchange_proof.cpp` |
 | `fluids/flow.h` | `owns_cycle` | `cycle_proof.cpp` |
 | `fluids/flow.h` | `project`, `solve`, `relax` | `Relaxation.lean`, `relaxation_proof.cpp` |
 | `worlds/state.h` | `to_bf16`, `from_bf16` | `BFloat16.lean`, `bfloat16_proof.cpp`, `bfloat16_test.cu` |

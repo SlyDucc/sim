@@ -34,6 +34,7 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Described [data flow](explanation/architecture-overview.md) and [physics calls](reference/material-physics.md).
 - Recorded [precision](reference/determinism-and-parity.md) and [device checks](reference/cuda-memory-and-safety.md).
 - Documented the [agent verification scope](reference/agent-interface.md#verification-scope).
+- Specified how a [push](reference/agent-interface.md#actions) moves both parcels and clears dig progress.
 - Added [transport checks](reference/agent-interface.md#verification-scope) for complete parcels in each world.
 - Listed the Z3 checks in the [automated tests](../README.md#verification).
 - Updated [ADR 0003](adr/0003-native-material-physics.md) and the [architecture](explanation/architecture-overview.md).

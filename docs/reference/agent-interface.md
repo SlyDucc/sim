@@ -9,7 +9,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T13:02:00-05:00"
+  at: "2026-12-26T21:09:04Z"
 stale_after: "2027-06-26"
 ---
 
@@ -91,7 +91,12 @@ A sound channel activates when its absolute value exceeds `0.2`.
 | 2 | `PickUp` | Move a portable item into an empty inventory slot |
 | 3 | `Place` | Place a held item at an empty site |
 | 4 | `Dig` | Work on the target material until it breaks |
-| 5 | `Push` | Move the target into the empty site beyond it |
+| 5 | `Push` | Exchange the target parcel with the parcel at the empty site beyond it |
+
+An empty site contains a material such as air.
+A successful push moves both [parcels](physics-verification.md#closed-transport).
+Each parcel keeps its temperature, charge, burn, age, and moisture.
+Light stays at each site. Both sites lose their dig progress.
 
 Unknown codes act as `None`. Success depends on the current state.
 For example, two agents can request the same item. Sim resolves the requests in a seeded order.
