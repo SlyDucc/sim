@@ -15,6 +15,42 @@
 
 namespace {
 
+void check_pressure(sim::Grid g, int iterations) {
+  sim::Worlds worlds(g, 713);
+  const auto water = sim::material_id("water"), wall = sim::material_id("metal");
+  for (int w = 0; w < g.worlds; ++w) {
+    worlds.ticks()[w] = w;
+    const auto c = worlds.cells().world(g, w);
+    for (int i = 0; i < g.n; ++i) {
+      if (!g.interior(i)) continue;
+      if (i % 3 == 0) c.material[i] = water;
+      if (i % 11 == 0) c.material[i] = wall;
+    }
+  }
+  worlds.enable_flow();
+  const auto cells = worlds.cells();
+  for (int i = 0; i < g.n * g.worlds; ++i) cells.pressure_pa[i] += (i % 37 - 18) * 0.25f;
+  auto other = worlds;
+  sim::DeviceWorlds block(worlds, cudaStreamPerThread);
+  sim::DeviceWorlds full(other, cudaStreamPerThread);
+  sim::Schedule plan;
+  plan.count = 1;
+  plan.ops[0] = sim::Operation::Flow;
+  plan.rates[0] = 2;
+  plan.iterations = iterations;
+  block.advance(plan);
+  // A nondefault thread count selects the full-grid path.
+  full.advance(plan, 64);
+  block.download(worlds);
+  full.download(other);
+  for (int w = 0; w < g.worlds; ++w) {
+    if (replay::digest(worlds, w) != replay::digest(other, w)) {
+      throw std::runtime_error("Shared pressure differs from full-grid relaxation at " + std::to_string(iterations) +
+                               " sweeps");
+    }
+  }
+}
+
 void check_direct_passes() {
   constexpr int kCount = 2 * 6 * 6 * 6;
   struct Inputs {
@@ -170,6 +206,12 @@ int main() {
       device.download(worlds);
     });
     check_direct_passes();
+    check_pressure(sim::make_grid(4, 4, 4, 3), 4);
+    check_pressure(sim::make_grid(16, 10, 16, 3), 5);
+    check_pressure(sim::make_grid(10, 18, 18, 2), 16);
+    check_pressure(sim::make_grid(10, 18, 20, 2), 16);
+    check_pressure(sim::make_grid(4, 4, 384, 2), 5);
+    check_pressure(sim::make_grid(4, 4, 386, 2), 5);
     check_pipes();
     compare(sim::Worlds(sim::make_grid(4, 4, 4, 0)), false);
     compare(replay::fixture(), true);

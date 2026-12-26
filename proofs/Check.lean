@@ -11,7 +11,8 @@ run_cmd
     ``Pairing.take, ``Phase.fixed, ``Phase.reciprocal, ``Phase.collision_free, ``Phase.single_writer,
     ``Phase.transport, ``Closed.conserves, ``run_conserves, ``count_conserved, ``batch_project, ``batch_reindex,
     ``Sim.Placement.nearestEven, ``Sim.Placement.full, ``Sim.Placement.increasing, ``Sim.Placement.inBounds,
-    ``Sim.Relaxation.sameGuards, ``Sim.Relaxation.sameSweeps, ``Sim.Relaxation.neighborBounds,
+    ``Sim.Relaxation.sameGuards, ``Sim.Relaxation.sameSweeps, ``Sim.Relaxation.sameBuffers,
+    ``Sim.Relaxation.neighborBounds,
     ``Sim.BFloat16.nearestEven, ``Sim.BFloat16.finiteRange, ``Sim.BFloat16.subnormalRange,
     ``Sim.BFloat16.normalRelativeError, ``Sim.BFloat16.roundTrip]
   for name in claims do

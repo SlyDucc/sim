@@ -2,6 +2,7 @@
 #include <string>
 
 #include "fluids/pipe.cuh"
+#include "fluids/relaxation.cuh"
 #include "movement/movement.cuh"
 #include "simulation/advance.h"
 #include "simulation/execution.cuh"
@@ -21,6 +22,10 @@ struct CudaExecutor : detail::CudaFor {
   void tick(int step) const { *current_tick = step; }
   void downhill(Pass p, uint8_t* masks) const { cuda_downhill(stream, p, masks); }
   void support(Pass p) const { cuda_support(stream, p); }
+  bool relax(Pass p, int iterations, fluid::FaceBuffers<float> faces, const float* weight, float* rounding,
+             float* current, float* next) const {
+    return threads == 128 && fluid::relax_block(stream, p, iterations, faces, weight, rounding, current, next);
+  }
 };
 }  // namespace
 
