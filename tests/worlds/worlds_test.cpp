@@ -52,10 +52,21 @@ bool inline_rounding() {
   return false;
 }
 
+bool computed_addend() {
+  // Runtime operands let the installed client expose contraction across an inlined call.
+  const volatile float factor = 0.15f;
+  const volatile float delta = -10.f;
+  const float change = factor * delta;
+  const float value = sim::Chemistry{}.multiply_add(1.f, 1.f, change);
+  if (value == -0.5f) return true;
+  std::cerr << "Computed charge transfer expected -0.5, got " << std::hexfloat << value << '\n';
+  return false;
+}
+
 }  // namespace
 
 int main() try {
-  if (!inline_rounding()) return 1;
+  if (!inline_rounding() || !computed_addend()) return 1;
   replay::check_worlds([](sim::Worlds& worlds, sim::Schedule plan) { worlds.advance(plan); });
   replay::check_charge_ties(
       [](sim::Worlds& worlds, sim::Schedule plan) {
