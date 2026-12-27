@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compile the release kernels without a GPU. Check the settlement and charge updates with Lean.
+# Compile the release kernels without a GPU. Check the launch, settlement and charge rules with Lean.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$PWD/vendor/proofs/lean/bin:$PWD/vendor/cuda-12.9.1/bin:$PATH"
@@ -9,13 +9,13 @@ export LEAN_PATH="$out"
 cmake -S . -B "$out" --fresh -DCMAKE_BUILD_TYPE=Release -DSIM_BUILD_TESTS=OFF \
   -DSIM_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=120 -DCMAKE_CUDA_FLAGS="--keep --keep-dir=$out"
 ptx="$out/environment.ptx"
-rm -f "$ptx" "$out/simulation.ptx"
+rm -f "$ptx" "$out/simulation.ptx" "$out/movement.ptx" "$out/device_worlds.ptx"
 cmake --build "$out" --target sim_cuda --clean-first --parallel 2
 
 c++ -std=c++20 -Wall -Wextra -Wpedantic -Isrc tests/agents/thermal_ptx.cpp -o "$out/thermal_ptx"
 (
   cd proofs
-  for module in Binary32 Thermal Charge ChargePTX; do
+  for module in Binary32 Thermal Charge ChargePTX Launch LaunchPTX; do
     lean -DwarningAsError=true -o "$out/$module.olean" "$module.lean"
   done
 )
@@ -47,3 +47,4 @@ for path in 0 1; do
 done
 echo "Both CUDA settlement paths matched Lean. Both altered paths failed."
 scripts/check_charge_ptx.sh
+scripts/check_launch_ptx.sh
