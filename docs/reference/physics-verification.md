@@ -70,6 +70,7 @@ It uses Bitwuzla for bit vectors and floating-point operations. Logs go to `buil
 | `floor_rank` | [ESBMC](../../tests/agents/floor_proof.cpp) | 1, 3, 4, or 8 agents and all valid site counts |
 | Commands | [ESBMC](../../tests/agents/actions_proof.cpp) | All float bits, byte codes, and integer coordinates |
 | Reset | [ESBMC](../../tests/agents/reset_proof.cpp) | Two `4×6×8` worlds, two agents each, and all reset modes |
+| Body temperature and damage | [Lean](../../proofs/Thermal.lean) | [CUDA body update](#cuda-body-update) |
 | Block addresses | [Lean](../../proofs/Blocks.lean) | Any even grid, all eight phases, either mirror per block |
 | Block ownership | [ESBMC](../../tests/movement/owner_proof.cpp) | All phases on four grid shapes |
 | Diagonal slides | [ESBMC](../../tests/movement/slide_proof.cpp) | Shortest face paths inside one block |
@@ -104,6 +105,31 @@ Lean proves that a batch gives the same answer as separate runs when each world 
 The checks cover specific rules. They do not establish that every call uses valid buffers or a correct schedule.
 The [native tests](agent-interface.md#verification-scope) exercise complete calls.
 Run them on the GPU to test device code, stream ordering, and memory access.
+
+## CUDA body update
+
+The [thermal model](../../proofs/Thermal.lean) takes the state of one live agent after the oxygen update.
+It specifies the calculation of body temperature, health, energy and survival.
+For the [threshold cases](../../tests/agents/effects_test.cpp), Lean represents finite values in units of `2^-149`.
+It checks rounding to the nearest value with ties to even. These cases have no overflow.
+
+At 17°C in a cell at −63°C the result is exactly 5°C. A fused operation gives the previous float.
+At 66°C the order of rounding can change whether the agent survives contact with steam.
+
+The [CUDA proof script](../../scripts/check_cuda_proofs.sh) builds the release library for SM 120.
+It keeps the [PTX instructions][ptx] from [the agent kernel](../../src/agents/environment.cu).
+The [translator](../../tests/agents/thermal_ptx.cpp) follows the registers from the oxygen store to the survival store.
+For each of the two paths, Lean checks that the output expressions equal the model for all inputs.
+Both sides use the same arithmetic operations. Each product and sum has a separate rounding step.
+
+The script changes a temperature weight in one path and the damage calculation in the other. Both checks must fail.
+
+This check trusts the translator, parameter layout, input registers and field addresses.
+It assumes the agent reaches the update with the correct contact damage, oxygen and immersion state.
+It does not prove the memory accesses, thread schedule, final machine instructions or hardware arithmetic.
+See [ADR 0006](../adr/0006-cuda-thermal-verification.md) for the scope of this check.
+
+[ptx]: https://docs.nvidia.com/cuda/archive/12.9.1/parallel-thread-execution/index.html
 
 ## Movement
 
