@@ -44,4 +44,7 @@ reject wrong-tick 's/+528\]/+536]/g' 'unexpected tick operand'
 reject wrong-gap 's/sub\.s32/add.s32/g' 'expected face difference'
 overwrite='s/\(%f[0-9]*, %f[0-9]*\), 0f40400000;/&\n\tmov.b64 {\1}, 0;/'
 reject vector-write "$overwrite" 'unexpected tick operand'
+rate='\(%f\)\([0-9]*\), %f[0-9]*, 0f40400000;'
+reject register-alias "s|$rate|&\\n\\tmov.b32 \\10\\2, 0;|" 'unsupported register'
+reject register-comment "s|$rate|&\\n\\tmov.b32 \\1\\2/*tick*/, 0;|" 'unsupported comment'
 echo "All four CUDA charge updates matched Lean. All altered paths failed."
