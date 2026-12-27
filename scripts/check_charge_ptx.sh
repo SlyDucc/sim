@@ -42,4 +42,6 @@ reject wrong-delta '/cvt\.rn\.f32\.s32/s/, %r[0-9]*;/, %r1;/' 'charge accumulato
 reject wrong-byte '/cvt\.s16\.s8/s/, %rs[0-9]*;/, %rs10;/' 'charge byte'
 reject wrong-tick 's/+528\]/+536]/g' 'unexpected tick operand'
 reject wrong-gap 's/sub\.s32/add.s32/g' 'expected face difference'
+overwrite='s/\(%f[0-9]*, %f[0-9]*\), 0f40400000;/&\n\tmov.b64 {\1}, 0;/'
+reject vector-write "$overwrite" 'unexpected tick operand'
 echo "All four CUDA charge updates matched Lean. All altered paths failed."
