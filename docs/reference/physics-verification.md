@@ -9,8 +9,8 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T16:43:07-05:00"
-stale_after: "2027-06-26"
+  at: "2026-12-27T01:15:19Z"
+stale_after: "2027-06-27"
 ---
 
 # Physics verification
@@ -71,6 +71,7 @@ It uses Bitwuzla for bit vectors and floating-point operations. Logs go to `buil
 | Commands | [ESBMC](../../tests/agents/actions_proof.cpp) | All float bits, byte codes, and integer coordinates |
 | Reset | [ESBMC](../../tests/agents/reset_proof.cpp) | Two `4×6×8` worlds, two agents each, and all reset modes |
 | Body temperature and damage | [Lean](../../proofs/Thermal.lean) | [CUDA body update](#cuda-body-update) |
+| Charge diffusion | [Lean](../../proofs/Charge.lean) | [CUDA charge diffusion](#cuda-charge-diffusion) |
 | Block addresses | [Lean](../../proofs/Blocks.lean) | Any even grid, all eight phases, either mirror per block |
 | Block ownership | [ESBMC](../../tests/movement/owner_proof.cpp) | All phases on four grid shapes |
 | Diagonal slides | [ESBMC](../../tests/movement/slide_proof.cpp) | Shortest face paths inside one block |
@@ -130,6 +131,32 @@ It does not prove the memory accesses, thread schedule, final machine instructio
 See [ADR 0006](../adr/0006-cuda-thermal-verification.md) for the scope of this check.
 
 [ptx]: https://docs.nvidia.com/cuda/archive/12.9.1/parallel-thread-execution/index.html
+
+## CUDA charge diffusion
+
+The [charge rule](../../src/chemistry/chemistry.h) sums the charge differences across conducting faces.
+It multiplies this sum by the smaller of `3 * tick_s` and `1/6`. It adds the cell charge after rounding the product.
+The final conversion rounds to the nearest integer with ties to even. The allowed range is −127 to 127.
+
+The [charge model](../../proofs/Charge.lean) uses the same [finite arithmetic](../../proofs/Binary32.lean)
+as the body examples. It checks both signs of the [metal and water case](../adr/0007-default-cpu-rounding.md).
+At 0.05 seconds, separate rounding gives zero for the metal. Fused CPU replay gives −1 or 1.
+
+For `n` conversions, Lean bounds the sum of the absolute conversion errors by `n/2` charge units.
+This also bounds the magnitude of the net conversion error.
+Account separately for earlier arithmetic, changes at the range limits and charge consumed by material changes.
+
+The [extractor](../../tests/chemistry/charge_ptx.lean) reads the two charge kernels from the SM 120 release build.
+One runs charge alone. The other runs after heat and fire. Each has two paths for the batch layout.
+
+The extractor checks the tick load, signed byte and six inputs to the sum.
+Lean [interprets the instructions](../../proofs/ChargePTX.lean) from scaling the tick through the range limits.
+It checks all four expressions against the same rule for any input values and shared arithmetic operations.
+
+This check trusts the extractor and the roles of the input registers.
+It assumes the correct cells, conductor masks, branch conditions and table entries.
+It stops before material changes and stores. The [device tests](../../tests/worlds/worlds_test.cu)
+check the resulting materials and charges for both signs.
 
 ## Movement
 
