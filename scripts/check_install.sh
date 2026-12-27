@@ -19,5 +19,6 @@ fi
 cmake --install "$build" --prefix "$build/install"
 cmake -S "$root/tests/worlds" -B "$build/client" --fresh -DCMAKE_PREFIX_PATH="$build/install"
 cmake --build "$build/client"
+"$build/client/generation_client"
 "$build/client/worlds_client"
 "$build/client/environment_client"

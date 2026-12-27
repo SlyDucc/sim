@@ -1,5 +1,6 @@
 foreach(path IN ITEMS simulation/random movement/movement fluids/flow biology/ecology worlds/worlds
-                      agents/actions agents/action_domain agents/effects agents/environment agents/batch_replay)
+                      worlds/draws worlds/generation agents/actions agents/action_domain agents/effects
+                      agents/environment agents/batch_replay)
   get_filename_component(name "${path}" NAME)
   add_executable(${name}_test ${path}_test.cpp)
   target_link_libraries(${name}_test PRIVATE sim::sim)

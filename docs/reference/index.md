@@ -10,6 +10,7 @@ Keep reference files accurate and free of tutorials or opinion.
 | Native code | Naming and kernel layout | [C++ and CUDA style](cuda-style-guide.md) |
 | Agents | Current state and physical commands | [Agent interface](agent-interface.md) |
 | Material engine | Calls, fields, and clocks | [Material physics](material-physics.md) |
+| Terrain | Presets, callbacks, and starting positions | [World generation](material-physics.md#world-generation) |
 | Replay | Random draws and exact comparisons | [Determinism and parity](determinism-and-parity.md) |
 | Proofs | Guarantees and limits | [Physics verification](physics-verification.md) |
 | GPU checks | Ownership and errors | [CUDA memory and safety](cuda-memory-and-safety.md) |

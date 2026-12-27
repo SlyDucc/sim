@@ -75,3 +75,5 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
   Updated the [verification commands](../README.md#verification).
 - Documented the [CUDA kernel entry checks](reference/physics-verification.md#cuda-kernel-entries)
   and their [verification commands](../README.md#verification).
+- Added [C++ terrain examples](../README.md#generate-terrain) and a
+  [world generation reference](reference/material-physics.md#world-generation) for presets, callbacks, and GPU uploads.

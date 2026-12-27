@@ -1,8 +1,12 @@
 add_library(sim STATIC simulation/simulation.cpp worlds/worlds.cpp agents/environment.cpp agents/buffers.cpp)
+target_sources(sim PRIVATE
+  worlds/generation.cpp worlds/generation/canvas.cpp worlds/generation/placement.cpp
+  worlds/generation/biomes.cpp worlds/generation/ecosystem.cpp worlds/generation/patchwork.cpp
+  worlds/generation/rooms.cpp worlds/generation/sandbox.cpp worlds/generation/scripted.cpp)
 add_library(sim::sim ALIAS sim)
 target_compile_features(sim PUBLIC cxx_std_20)
 target_sources(sim PUBLIC FILE_SET HEADERS FILES
-  worlds/worlds.h worlds/state.h simulation/simulation.h catalog/tables.inc
+  worlds/worlds.h worlds/state.h worlds/generation.h simulation/simulation.h catalog/tables.inc
   agents/types.h agents/body_config.inc agents/environment.h catalog/body_tables.inc)
 target_compile_options(sim PRIVATE ${SIM_WARNINGS} -ffp-contract=off)
 if(OpenMP_CXX_FOUND)

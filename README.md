@@ -77,6 +77,45 @@ cmake --build build
 You can also use `add_subdirectory(path/to/sim)` in place of `find_package`.
 For physics without agents, use [worlds and schedules](docs/reference/material-physics.md).
 
+## Generate terrain
+
+Use the same `CMakeLists.txt` with this `main.cpp` to generate the default `ecosystem` on the CPU.
+The program prints one possible starting position in `x y z` order.
+
+```cpp
+#include <iostream>
+#include <span>
+
+#include "worlds/generation.h"
+
+int main() {
+  const auto grid = sim::make_grid(32, 16, 32);
+  sim::Worlds host(grid, 42);
+  sim::generate_world(grid, host.cells(), 42);
+  const auto sites = sim::safe_spawn_spots(grid, std::span(host.cells().material, grid.n));
+  const auto [x, y, z] = sim::choose_spawns(sites, 1).front();
+  std::cout << x << ' ' << y << ' ' << z << '\n';
+}
+```
+
+For custom terrain, replace the lines from `sim::generate_world` through `sim::choose_spawns` with this code.
+The `blank` preset gives you air inside a bedrock shell.
+The callback adds a rock at `y = 1` and sets the starting position at `y = 2`.
+
+```cpp
+  const auto build = [](sim::WorldCanvas world, sim::WorldLayout& layout) {
+    world.set(8, 1, 8, sim::material_id("rock"));
+    layout.spawn = {{8, 2, 8}};
+  };
+  const auto layout = sim::generate_world(grid, host.cells(), 42, {.preset = "blank"}, sim::default_catalog(), build);
+  const auto [x, y, z] = layout.spawn.front();
+```
+
+For fluids, call `host.enable_flow()` after generation.
+For CUDA, include `"worlds/device_worlds.cuh"` and link to `sim::cuda`.
+Upload the finished host state with `sim::DeviceWorlds device(host, stream)`.
+See [world generation](docs/reference/material-physics.md#world-generation) for presets, options, and batch use.
+
 ## CUDA
 
 Use an NVIDIA GPU with a compatible driver.

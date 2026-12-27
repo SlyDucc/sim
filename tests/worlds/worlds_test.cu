@@ -12,8 +12,25 @@
 #include "simulation/error.cuh"
 #include "simulation/simulation.cuh"
 #include "worlds/device_worlds.cuh"
+#include "worlds/generation.h"
 
 namespace {
+
+void check_generated_batch() {
+  const auto grid = sim::make_grid(16, 10, 16, 2);
+  const auto single = sim::make_grid(grid.nx, grid.ny, grid.nz);
+  sim::Worlds host(grid, 42), downloaded(grid);
+  sim::generate_world(single, host.cells().world(grid, 0), 42);
+  sim::generate_world(single, host.cells().world(grid, 1), 43, {.preset = "blank"}, sim::default_catalog(),
+                      [](sim::WorldCanvas canvas, sim::WorldLayout&) { canvas.set(4, 3, 4, sim::material_id("ice")); });
+  sim::DeviceWorlds device(host, cudaStreamPerThread);
+  device.download(downloaded);
+  for (int w = 0; w < grid.worlds; ++w) {
+    if (replay::digest(host, w) != replay::digest(downloaded, w)) {
+      throw std::runtime_error("CUDA upload changed generated cells");
+    }
+  }
+}
 
 void check_pressure(sim::Grid g, int iterations) {
   sim::Worlds worlds(g, 713);
@@ -225,6 +242,7 @@ int main() {
       device.download(worlds);
     });
     replay::check_reserved_flow(run_reserved_flow);
+    check_generated_batch();
     check_direct_passes();
     check_pressure(sim::make_grid(4, 4, 4, 3), 4);
     check_pressure(sim::make_grid(16, 10, 16, 3), 5);

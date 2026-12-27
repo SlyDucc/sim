@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -8,6 +9,7 @@
 namespace sim {
 
 Chemistry default_catalog();
+std::span<const std::string_view> material_names();
 uint8_t material_id(std::string_view name);
 Schedule pass_rates_for_ticks(int physics_ticks);
 
