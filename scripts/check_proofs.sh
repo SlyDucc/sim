@@ -8,7 +8,8 @@ mkdir -p "$LEAN_PATH"
 (
   cd proofs
   lean --version
-  modules=(Transport Swaps Blocks Cycles CycleSearch Rotation Placement Relaxation BFloat16 Binary32 Thermal Charge)
+  modules=(Transport Swaps Blocks Cycles CycleSearch Rotation Placement Relaxation BFloat16
+           Binary32 Thermal Charge Launch)
   for module in "${modules[@]}"; do
     lean -DwarningAsError=true -o "$LEAN_PATH/$module.olean" "$module.lean"
   done

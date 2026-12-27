@@ -9,7 +9,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-27T01:15:19Z"
+  at: "2026-12-27T01:53:10Z"
 stale_after: "2027-06-27"
 ---
 
@@ -70,6 +70,7 @@ It uses Bitwuzla for bit vectors and floating-point operations. Logs go to `buil
 | `floor_rank` | [ESBMC](../../tests/agents/floor_proof.cpp) | 1, 3, 4, or 8 agents and all valid site counts |
 | Commands | [ESBMC](../../tests/agents/actions_proof.cpp) | All float bits, byte codes, and integer coordinates |
 | Reset | [ESBMC](../../tests/agents/reset_proof.cpp) | Two `4×6×8` worlds, two agents each, and all reset modes |
+| Thread assignment | [Lean](../../proofs/Launch.lean) | [CUDA kernel entries](#cuda-kernel-entries) |
 | Body temperature and damage | [Lean](../../proofs/Thermal.lean) | [CUDA body update](#cuda-body-update) |
 | Charge diffusion | [Lean](../../proofs/Charge.lean) | [CUDA charge diffusion](#cuda-charge-diffusion) |
 | Block addresses | [Lean](../../proofs/Blocks.lean) | Any even grid, all eight phases, either mirror per block |
@@ -106,6 +107,35 @@ Lean proves that a batch gives the same answer as separate runs when each world 
 The checks cover specific rules. They do not establish that every call uses valid buffers or a correct schedule.
 The [native tests](agent-interface.md#verification-scope) exercise complete calls.
 Run them on the GPU to test device code, stream ordering, and memory access.
+
+## CUDA kernel entries
+
+The [launch model](../../proofs/Launch.lean) follows the [shared dispatcher](../../src/simulation/execution.cuh).
+It skips empty work. Each other launch has 1 to 1024 threads per block.
+The total number of items must fit in a signed 32-bit integer.
+
+For up to 65,535 worlds with at least one block of items each, the dispatcher uses one row per world.
+Otherwise it numbers items across all worlds. With a single world the kernel always takes the row path.
+Lean proves that each valid world and item has exactly one thread in the model.
+It also proves that the unsigned thread index cannot wrap, including in a partial block.
+
+The [CUDA check](../../scripts/check_launch_ptx.sh) reads all 58 kernel entries from four SM 120 release files.
+The [extractor](../../tests/simulation/launch_ptx.lean) checks the arguments, registers and branch targets.
+Lean [interprets the selected instructions](../../proofs/LaunchPTX.lean) and checks 115 equations.
+
+| Entries | Checks on compiled PTX |
+| :--- | :--- |
+| 46 shared simulation passes and 6 agent passes | Thread index, bounds check and choice of layout |
+| Pipe search | Thread index and world limit |
+| Clock update | Thread index, world limit, byte offset and addition modulo `2^32` |
+| Pressure | Active flag for the world that owns the block |
+| Downhill and support | World of each block and active flag |
+| Support after all blocks finish | Thread index, column limit, world of each column and active flag |
+
+The CUDA compiler checks the [field offsets](../../tests/simulation/launch_layout.cu).
+The proof assumes valid launch arguments, buffers and grid sizes. It trusts the extractor and PTX semantics.
+It does not check the host launch instructions, each callback, synchronization or final machine code.
+The [device checks](cuda-memory-and-safety.md) cover execution on the GPU.
 
 ## CUDA body update
 

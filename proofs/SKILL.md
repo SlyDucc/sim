@@ -10,6 +10,9 @@ The last source review used `f3950c88f603c68c928db3db9048cabe94538784`.
 
 | Source under `src/` | Functions | Checks |
 | :--- | :--- | :--- |
+| `simulation/execution.cuh` | `CudaFor::each`, `apply_pass` | `Launch.lean`, `LaunchPTX.lean`, `launch_ptx.lean` |
+| `worlds/device_worlds.cu`, `simulation/simulation.cu` | Clock and pipes | `launch_ptx.lean` |
+| `movement/movement.cu`, `fluids/relaxation.cuh` | Block and column owners, activity | `launch_ptx.lean` |
 | `agents/actions.h` | `clip`, `control`, `interaction`, `Command`, `step`, `vocal` | `actions_proof.cpp` |
 | `agents/environment.cu`, `agents/effects.h` | Body temperature and damage | `Thermal.lean`, `thermal_ptx.cpp` |
 | `chemistry/chemistry.h` | `conduct`, `diffuse_charge` | `Charge.lean`, `ChargePTX.lean`, `charge_ptx.lean` |
@@ -25,7 +28,12 @@ The last source review used `f3950c88f603c68c928db3db9048cabe94538784`.
 | `fluids/flow.h` | `project`, `solve`, `relax` | `Relaxation.lean`, `relaxation_proof.cpp` |
 | `worlds/state.h` | `to_bf16`, `from_bf16` | `BFloat16.lean`, `bfloat16_proof.cpp`, `bfloat16_test.cu` |
 
-For thermal and charge changes, run `scripts/setup_cuda.sh` and `scripts/check_cuda_proofs.sh` after proof setup.
+For CUDA proofs, run `scripts/setup_cuda.sh` and `scripts/check_cuda_proofs.sh` after proof setup.
+Compare `build/proofs/cuda/DeviceLaunch.lean` with all four release PTX files in the same directory.
+Review any new entry or layout before changing the expected counts in `scripts/check_launch_ptx.sh`.
+The altered instructions must fail at the named checks.
+
+For the body update, check both layouts.
 Compare the parameter offsets and register inputs with the settlement kernel in `build/proofs/cuda/environment.ptx`.
 The two equations in `build/proofs/cuda/Device.lean` must pass. Both changed equations must fail.
 If the compiler changes its instruction order, check the input and output roles before updating the translator.

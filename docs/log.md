@@ -73,3 +73,5 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
   [effect on charge](reference/material-physics.md#numerical-checks).
 - Added the [CUDA charge checks](reference/physics-verification.md#cuda-charge-diffusion) and integer error bound.
   Updated the [verification commands](../README.md#verification).
+- Documented the [CUDA kernel entry checks](reference/physics-verification.md#cuda-kernel-entries)
+  and their [verification commands](../README.md#verification).

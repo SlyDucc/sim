@@ -8,6 +8,7 @@ import BFloat16
 import Binary32
 import Thermal
 import Charge
+import Launch
 
 open Lean Sim.Transport
 
@@ -31,6 +32,9 @@ run_cmd
     ``Sim.BFloat16.normalRelativeError, ``Sim.BFloat16.roundTrip,
     ``Sim.Binary32.nearestEven, ``Sim.Thermal.comfort, ``Sim.Thermal.justCold,
     ``Sim.Thermal.lethal, ``Sim.Thermal.fusedThresholds,
+    ``Sim.Launch.blocks_cover, ``Sim.Launch.index_no_wrap, ``Sim.Launch.entry_iff,
+    ``Sim.Launch.skipped, ``Sim.Launch.dispatch, ``Sim.Launch.calls_iff,
+    ``Sim.Launch.tile_owner, ``Sim.Launch.clock_compose, ``Sim.Launch.clock_wrap,
     ``Sim.Charge.storage, ``Sim.Charge.quantization, ``Sim.Charge.integerTie, ``Sim.Charge.summedError,
     ``Sim.Charge.bothSigns, ``Sim.Charge.fusedChangesBoth]
   for name in claims do

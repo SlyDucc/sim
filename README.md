@@ -132,9 +132,10 @@ scripts/check_proofs.sh
 Setup checks both downloads and installs the tools in `vendor/proofs/`.
 Sim builds and runs without the proof tools.
 
-To check the [CUDA body update](docs/reference/physics-verification.md#cuda-body-update)
-and [charge diffusion](docs/reference/physics-verification.md#cuda-charge-diffusion) with Lean,
-run these commands after proof setup. These checks need the CUDA compiler. They can run without a GPU.
+Lean also checks [CUDA kernel entries](docs/reference/physics-verification.md#cuda-kernel-entries),
+the [body update](docs/reference/physics-verification.md#cuda-body-update)
+and [charge diffusion](docs/reference/physics-verification.md#cuda-charge-diffusion).
+Run these commands after proof setup. These checks need the CUDA compiler. They can run without a GPU.
 
 ```bash
 scripts/setup_cuda.sh
