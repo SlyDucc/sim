@@ -37,7 +37,6 @@ inline sim::Environment environment(uint32_t seed) {
   env.use_pass_rates = (seed & 2U) != 0;
   env.body.parallel_actions = (seed & 4U) != 0;
   env.chem.x64_draws = (seed & 8U) != 0;
-  env.chem.contract = false;  // CUDA rounds the product before adding.
   return env;
 }
 

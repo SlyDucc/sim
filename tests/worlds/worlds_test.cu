@@ -87,7 +87,6 @@ void check_direct_passes() {
   sim::DeviceWorlds device(host, stream);
   auto cpu = host.batch();
   auto gpu = device.batch();
-  cpu.chem.contract = false;
   const auto bytes = sim::workspace_bytes(grid, cpu.chem.kinds, true);
   std::vector<std::byte> scratch(bytes);
   std::byte* ptr = nullptr;

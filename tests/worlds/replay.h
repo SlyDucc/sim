@@ -77,6 +77,26 @@ void check_clay_moisture(Run run) {
 }
 
 template <class Run>
+void check_charge_ties(Run run, std::string_view expected) {
+  const auto g = sim::make_grid(4, 4, 4);
+  const int i = g.index(1, 1, 1), j = g.index(2, 1, 1);
+  for (int sign : {-1, 1}) {
+    sim::Worlds worlds(g);
+    const auto cells = worlds.cells();
+    cells.material[i] = sim::material_id("metal");
+    cells.material[j] = sim::material_id("water");
+    cells.charge[i] = sign;
+    cells.charge[j] = -9 * sign;
+    run(worlds, sim::Schedule{.direct = true, .count = 1, .ops = {sim::Operation::Charge}});
+    if (cells.material[i] != sim::material_id(expected) || cells.charge[i] != 0 || cells.charge[j] != -8 * sign) {
+      throw std::runtime_error("metal charge " + std::to_string(sign) + " expected " + std::string(expected) +
+                               ", got material " + std::to_string(cells.material[i]) + " and charges " +
+                               std::to_string(cells.charge[i]) + ", " + std::to_string(cells.charge[j]));
+    }
+  }
+}
+
+template <class Run>
 void check_diagonal_slides(Run run) {
   const uint8_t sliders[] = {sim::material_id("water"), sim::material_id("oil"), sim::material_id("sand")};
   const auto air = sim::material_id("air");
@@ -408,6 +428,7 @@ void check_static_pressure(Run run) {
 
 template <class Run>
 void check_worlds(Run run) {
+  check_charge_ties(run, "metal");
   check_clay_moisture(run);
   check_clay_temperature(run);
   check_gas_density(run);

@@ -6,8 +6,7 @@
 
 namespace {
 
-// A subset of the default catalog with consecutive material IDs. The expected
-// energy and bfloat16 sound bits come from CPU JAX 0.12.1.
+// A subset of the default catalog with consecutive material IDs.
 enum Material : uint8_t { kAir, kBedrock, kSand, kSoil, kClay, kBrick, kFruit, kRot, kWater };
 constexpr int8_t kState[] = {sim::kGas,   sim::kSolid, sim::kPowder, sim::kPowder, sim::kPowder,
                              sim::kSolid, sim::kSolid, sim::kPowder, sim::kLiquid};
@@ -41,12 +40,11 @@ struct Fixture {
 
   float* row(size_t i) { return motion + i * sim::kMotionWidth; }
 
-  void run(uint32_t seed = 0) {
+  void run(uint32_t seed = 0, sim::Chemistry chem = {}) {
     const sim::Bodies bodies{pos,     facing,   energy,  health, nullptr, grounded, inv_mat,     inv_temp,
                              inv_age, inv_burn, inv_has, alive,  signal,  nullptr,  inv_moisture};
     const sim::BodyTables tables{nullptr, kMass,   kHardness, kSteps,  kCosts,    kEdible,
                                  nullptr, kEnergy, kToxicity, nullptr, kCarryable};
-    sim::Chemistry chem{};
     chem.kinds = std::size(kState);
     chem.state = kState;
     chem.empty = kEmpty;
@@ -197,7 +195,7 @@ bool occupancy_and_gravity() {
   return f.pos[0] == 4 && f.pos[1] == 1 && f.grounded[0];
 }
 
-bool rounding(bool parallel) {
+bool rounding(bool parallel, uint32_t expected, sim::Chemistry chem = {}) {
   Fixture f;
   f.count = 2;
   f.cfg.parallel_actions = parallel;
@@ -207,8 +205,11 @@ bool rounding(bool parallel) {
   f.voice[0] = 0.200053f;
   f.voice[1] = -0.200053f;
   f.row(1)[sim::kTurn] = 1;
-  f.run();
-  return sim::float_bits(f.energy[0]) == (parallel ? 0x3e6b83baU : 0x3e6b83bcU) && f.signal[1] == -0.200053f;
+  f.run(0, chem);
+  const auto actual = sim::float_bits(f.energy[0]);
+  if (actual == expected) return f.signal[1] == -0.200053f;
+  std::cerr << "Signal energy expected 0x" << std::hex << expected << ", got 0x" << actual << '\n';
+  return false;
 }
 
 bool wide_signals(int channels, float initial_energy, uint32_t expected) {
@@ -267,7 +268,8 @@ int main() {
     std::cerr << "Action replay mismatch\n";
     return 1;
   }
-  if (!rounding(false) || !rounding(true) || !wide_signals(22, 2.f, 0x3f000d1cU) ||
+  if (!rounding(false, 0x3e6b83bcU) || !rounding(true, 0x3e6b83bcU) ||
+      !rounding(true, 0x3e6b83baU, {.contract = true}) || !wide_signals(22, 2.f, 0x3f000d1cU) ||
       !wide_signals(127, 8.f, 0x3ea66660U)) {
     std::cerr << "Signal energy mismatch\n";
     return 1;
