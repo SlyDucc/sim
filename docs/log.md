@@ -71,3 +71,5 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Recorded [ADR 0007](adr/0007-default-cpu-rounding.md) and the [ADR index entry](adr/index.md).
   Documented [CPU replay settings](reference/determinism-and-parity.md#cpu-rounding) and their
   [effect on charge](reference/material-physics.md#numerical-checks).
+- Added the [CUDA charge checks](reference/physics-verification.md#cuda-charge-diffusion) and integer error bound.
+  Updated the [verification commands](../README.md#verification).

@@ -40,4 +40,6 @@ reject extra-charge '/cvt\.rni\.s32\.f32/s/;/; mov.u32 %r2, 0;/' 'multiple instr
 reject truncate 's/cvt\.rni\.s32\.f32/cvt.rzi.s32.f32/g' 'expected both charge paths'
 reject wrong-delta '/cvt\.rn\.f32\.s32/s/, %r[0-9]*;/, %r1;/' 'charge accumulator'
 reject wrong-byte '/cvt\.s16\.s8/s/, %rs[0-9]*;/, %rs10;/' 'charge byte'
+reject wrong-tick 's/+528\]/+536]/g' 'unexpected tick operand'
+reject wrong-gap 's/sub\.s32/add.s32/g' 'expected face difference'
 echo "All four CUDA charge updates matched Lean. All altered paths failed."
