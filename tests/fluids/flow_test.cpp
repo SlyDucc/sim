@@ -84,17 +84,13 @@ bool check_refresh_faces() {
   return true;
 }
 
-}  // namespace
-
-int main() {
-  if (!check_refresh_faces()) return 1;
+int run_flow(sim::Chemistry chem, uint32_t expected_pending) {
   constexpr sim::Grid kGrid{6, 6, 6, 216, 1};
   constexpr int kVolume = kGrid.n, kFaces = kGrid.n - kGrid.nx * kGrid.nz;
   constexpr int8_t kState[] = {sim::kGas, sim::kSolid, sim::kLiquid, sim::kLiquid, sim::kGas};
   constexpr float kDensity[] = {1.2f, 5000.f, 1000.f, 800.f, 0.6f};
   constexpr float kViscosity[] = {0, 0, 0.001f, 0.05f, 0};
   constexpr float kTick = 0.05f, kSpacing = 0.25f;
-  sim::Chemistry chem;
   chem.kinds = 5;
   chem.state = kState;
   chem.density = kDensity;
@@ -122,7 +118,7 @@ int main() {
   std::iota(age, age + kVolume, 0);
   std::fill_n(temp, kVolume, sim::to_bf16(20.f));
 
-  // CPU JAX 0.12.1 at 46a40e4. A sealed column has air, water, oil and water, from bottom to top.
+  // A sealed column has air, water, oil and water, from bottom to top.
   const int bottom = kGrid.index(2, 1, 2);
   const int face = (2 * (kGrid.ny - 1) + 1) * kGrid.nz + 2;
   material[bottom] = 0;
@@ -139,9 +135,13 @@ int main() {
   for (int i = 0; i < 3; ++i) sim::flow(host, p);
   if (material[bottom] != 2 || material[bottom + kGrid.nz] != 0 || age[bottom] != bottom + kGrid.nz ||
       moisture[bottom] != 117 || sim::float_bits(pressure[bottom]) != 0x45b05d8bU ||
-      sim::float_bits(pressure[bottom + 3 * kGrid.nz]) != 0x449947fcU || speed[face] != 0 || pending[face] != 0 ||
-      sim::float_bits(pending[face + kGrid.nz]) != 0xbe967210U) {
+      sim::float_bits(pressure[bottom + 3 * kGrid.nz]) != 0x449947fcU || speed[face] != 0 || pending[face] != 0) {
     std::cerr << "Wrong parcel exchange, face reset or pressure after three ticks\n";
+    return 1;
+  }
+  const auto actual = sim::float_bits(pending[face + kGrid.nz]);
+  if (actual != expected_pending) {
+    std::cerr << "Oil displacement expected 0x" << std::hex << expected_pending << ", got 0x" << actual << '\n';
     return 1;
   }
 
@@ -195,4 +195,14 @@ int main() {
       return 1;
     }
   }
+  return 0;
+}
+
+}  // namespace
+
+int main() {
+  if (!check_refresh_faces()) return 1;
+  // After the swap, the oil above air accumulates two ticks of downward displacement.
+  if (run_flow({}, 0xbe967211U)) return 1;
+  return run_flow({.contract = true}, 0xbe967210U);
 }

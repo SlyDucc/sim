@@ -9,8 +9,8 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T13:02:00-05:00"
-stale_after: "2027-06-26"
+  at: "2026-12-27T00:41:10Z"
+stale_after: "2027-06-27"
 ---
 
 # Determinism and parity
@@ -45,6 +45,22 @@ A seed alone cannot describe the draws.
 when code replaces one array draw with several smaller draws.
 Preserve the mapping from world, tick, pass, and logical cell to each draw.
 A block index or the position of a world after compaction can change between runs.
+
+## CPU rounding
+
+By default, [`Chemistry::multiply_add`](../../src/worlds/state.h) rounds the product to `float32` before the sum.
+CUDA always uses this order. The setting affects heat transfer, charge, moisture, sound, fluid flow, and signal costs.
+See [ADR 0007](../adr/0007-default-cpu-rounding.md) for a charge tie that changes the material.
+
+Record `Chemistry::contract` with each CPU run. The default is `false`.
+For a CPU replay that used fused arithmetic, set `env.chem.contract = true` before `reset` and `step`.
+For physics alone, set `batch.chem.contract = true` before `run_ticks`.
+Each call to `Worlds::batch()` returns a new view.
+`Worlds::advance()` always uses the default catalog.
+
+The fused option changes only calls to `multiply_add`.
+[Body temperature and damage](#agent-precision) use separate rounding.
+Keep the original build to reproduce runs that used earlier rules.
 
 ## Reaction reference
 

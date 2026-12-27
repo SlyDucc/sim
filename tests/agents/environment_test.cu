@@ -21,7 +21,6 @@ using replay::cuda_check;
 void check_batch(int worlds) {
   const auto stream = cudaStreamPerThread;
   sim::Environment host{sim::make_grid(4, 4, 4, worlds), 1};
-  host.chem.contract = false;
   host.body.initial_energy = 0.125f;  // Settlement must apply starvation damage in every world.
   host.body.max_health = 1.f;
   const size_t size = sim::state_bytes(host);
@@ -54,7 +53,6 @@ void run(bool flow, int channels) {
   sim::Environment host{sim::make_grid(8, 6, 6, 3), 3};
   host.body.signal_channels = channels;
   host.body.inventory_size = 2;
-  host.chem.contract = false;  // Match the separate multiply and add on the device.
   host.body.initial_energy = 0.5f;
   host.body.max_health = 1.f;
   host.flow = flow;

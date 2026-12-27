@@ -8,8 +8,8 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T22:09:27Z"
-stale_after: "2027-06-26"
+  at: "2026-12-27T00:41:10Z"
+stale_after: "2027-06-27"
 ---
 
 # Material physics interface
@@ -108,8 +108,8 @@ Use the separate fluid solver for pressure and flow through filled passages.
 ## Numerical checks
 
 Use [same-device replays](determinism-and-parity.md) when checking thresholds.
-The agent binding tells Sim whether the CPU target fuses multiplication and addition.
-A change in rounding can trigger a material change during charge diffusion.
+The default [CPU rounding](determinism-and-parity.md#cpu-rounding) matches CUDA for `Chemistry::multiply_add`.
+Fused CPU replay can change the material during charge diffusion.
 
 The pressure solver uses the same arithmetic for each world, regardless of batch size.
 A single iteration uses the same correction as the first iteration of a longer solve.

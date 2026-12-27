@@ -40,10 +40,42 @@ bool validation() {
          rejects([&] { sim::run_ticks(batch, {}, space.subspan(1)); });
 }
 
+bool inline_rounding() {
+  auto chem = sim::default_catalog();
+  const float factor = 3.f * *chem.tick_s;
+  chem.contract = false;
+  const float separate = chem.multiply_add(factor, -10.f, 1.f);
+  chem.contract = true;
+  const float fused = chem.multiply_add(factor, -10.f, 1.f);
+  if (separate == -0.5f && fused == -0x1.000002p-1f) return true;
+  std::cerr << "Inline charge update gave " << std::hexfloat << separate << " separate and " << fused << " fused\n";
+  return false;
+}
+
+bool computed_addend() {
+  // Runtime operands let the installed client expose contraction across an inlined call.
+  const volatile float factor = 0.15f;
+  const volatile float delta = -10.f;
+  const float change = factor * delta;
+  const float value = sim::Chemistry{}.multiply_add(1.f, 1.f, change);
+  if (value == -0.5f) return true;
+  std::cerr << "Computed charge transfer expected -0.5, got " << std::hexfloat << value << '\n';
+  return false;
+}
+
 }  // namespace
 
 int main() try {
+  if (!inline_rounding() || !computed_addend()) return 1;
   replay::check_worlds([](sim::Worlds& worlds, sim::Schedule plan) { worlds.advance(plan); });
+  replay::check_charge_ties(
+      [](sim::Worlds& worlds, sim::Schedule plan) {
+        auto batch = worlds.batch();
+        batch.chem.contract = true;
+        std::vector<std::byte> workspace(sim::workspace_bytes(batch.grid, batch.chem.kinds, false));
+        sim::run_ticks(batch, plan, workspace);
+      },
+      "chargedmetal");
   replay::check_reserved_flow([](sim::Worlds& worlds, sim::Schedule plan, std::span<uint8_t> reserved) {
     auto batch = worlds.batch();
     batch.reserved = reserved.data();

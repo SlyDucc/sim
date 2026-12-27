@@ -190,16 +190,22 @@ struct Chemistry {
 #include "catalog/tables.inc"
 #undef SIM_TABLE
 
-  bool contract = true;
+  bool contract = false;
   bool x64_draws = false;
 
   SIM_HD float multiply_add(float a, float b, float c) const {
 #ifdef __CUDA_ARCH__
-    // Round the product before the sum to match the reference charge threshold.
     return __fadd_rn(__fmul_rn(a, b), c);
 #else
     if (contract) return fmaf(a, b, c);
-    return a * b + c;
+    // An inlined caller can fuse either product into the sum (see computed_addend in worlds_test.cpp).
+#if defined(__GNUC__) && __GNUC__ >= 12 && !defined(__CUDACC__)
+    return __builtin_assoc_barrier(a * b) + __builtin_assoc_barrier(c);
+#else
+    const volatile float product = a * b;
+    const volatile float addend = c;
+    return product + addend;
+#endif
 #endif
   }
 

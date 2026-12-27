@@ -21,3 +21,4 @@ Each ADR records one major technical choice, its context, and its trade-offs.
 | `0004` | Physics verification | Accepted | [Verification tools](0004-physics-verification.md) |
 | `0005` | Body temperature and damage | Accepted | [Body temperature and damage](0005-body-temperature-rounding.md) |
 | `0006` | CUDA thermal verification | Accepted | [CUDA thermal verification](0006-cuda-thermal-verification.md) |
+| `0007` | Default CPU rounding | Accepted | [Default CPU rounding](0007-default-cpu-rounding.md) |
