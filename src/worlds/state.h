@@ -198,12 +198,13 @@ struct Chemistry {
     return __fadd_rn(__fmul_rn(a, b), c);
 #else
     if (contract) return fmaf(a, b, c);
-    // Callers of this header can enable contraction even when Sim disables it.
+    // An inlined caller can fuse either product into the sum (see computed_addend in worlds_test.cpp).
 #if defined(__GNUC__) && __GNUC__ >= 12 && !defined(__CUDACC__)
-    return __builtin_assoc_barrier(a * b) + c;
+    return __builtin_assoc_barrier(a * b) + __builtin_assoc_barrier(c);
 #else
     const volatile float product = a * b;
-    return product + c;
+    const volatile float addend = c;
+    return product + addend;
 #endif
 #endif
   }
