@@ -1,6 +1,6 @@
 ---
 name: physics-contracts
-description: Check placement, actions, movement, parcel exchange, fluid cycles, pressure sweeps, and bfloat16.
+description: Check placement, actions, body temperature, movement, fluid cycles, pressure sweeps, and bfloat16.
 ---
 
 # Physics contracts
@@ -11,6 +11,7 @@ The last source review used `f3950c88f603c68c928db3db9048cabe94538784`.
 | Source under `src/` | Functions | Checks |
 | :--- | :--- | :--- |
 | `agents/actions.h` | `clip`, `control`, `interaction`, `Command`, `step`, `vocal` | `actions_proof.cpp` |
+| `agents/environment.cu`, `agents/effects.h` | Body temperature and damage | `Thermal.lean`, `thermal_ptx.cpp` |
 | `agents/reset.h`, `agents/types.h` | `reset_batch`, `place`, `initialize`, `BodyFields::world` | `reset_proof.cpp` |
 | `agents/actions.h`, `agents/buffers.cpp` | `volume`, `check_environment` | `contract_proofs.cpp` arithmetic models |
 | `agents/reset.h` | `floor_rank` | `Placement.lean`, `floor_proof.cpp` |
@@ -22,6 +23,11 @@ The last source review used `f3950c88f603c68c928db3db9048cabe94538784`.
 | `fluids/flow.h`, `worlds/state.h` | `transport`, `load`, `store` | `Rotation.lean`, `rotation_proof.cpp` |
 | `fluids/flow.h` | `project`, `solve`, `relax` | `Relaxation.lean`, `relaxation_proof.cpp` |
 | `worlds/state.h` | `to_bf16`, `from_bf16` | `BFloat16.lean`, `bfloat16_proof.cpp`, `bfloat16_test.cu` |
+
+For thermal changes, run `scripts/setup_cuda.sh` and `scripts/check_cuda_proofs.sh` after proof setup.
+Compare the parameter offsets and register inputs with the settlement kernel in `build/proofs/cuda/environment.ptx`.
+The two equations in `build/proofs/cuda/Device.lean` must pass. Both changed equations must fail.
+If the compiler changes its instruction order, check the input and output roles before updating the translator.
 
 For movement, `conflict_proof.cpp` uses the zero key with both draw types to get opposite mirror choices.
 In a scratch copy, let both ends of each pair exchange parcels. Check that ESBMC reports the wrong winner.

@@ -62,3 +62,9 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Explained how [agent commands](reference/agent-interface.md#step) affect gas pressure and motion.
 - Recorded [ADR 0005](adr/0005-body-temperature-rounding.md) and the
   [body rounding rules](reference/determinism-and-parity.md#agent-precision).
+
+## 2026-12-27
+
+- Recorded [ADR 0006](adr/0006-cuda-thermal-verification.md) and the
+  [CUDA body update proof](reference/physics-verification.md#cuda-body-update).
+  Added the verification commands to the [README](../README.md#verification).
