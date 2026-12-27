@@ -68,3 +68,6 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Recorded [ADR 0006](adr/0006-cuda-thermal-verification.md) and the
   [CUDA body update proof](reference/physics-verification.md#cuda-body-update).
   Added the verification commands to the [README](../README.md#verification).
+- Recorded [ADR 0007](adr/0007-default-cpu-rounding.md) and the [ADR index entry](adr/index.md).
+  Documented [CPU replay settings](reference/determinism-and-parity.md#cpu-rounding) and their
+  [effect on charge](reference/material-physics.md#numerical-checks).
