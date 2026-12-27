@@ -5,6 +5,7 @@ import Rotation
 import Placement
 import Relaxation
 import BFloat16
+import Thermal
 
 open Lean Sim.Transport
 
@@ -25,7 +26,9 @@ run_cmd
     ``Sim.Relaxation.sameGuards, ``Sim.Relaxation.sameSweeps, ``Sim.Relaxation.sameBuffers,
     ``Sim.Relaxation.neighborBounds,
     ``Sim.BFloat16.nearestEven, ``Sim.BFloat16.finiteRange, ``Sim.BFloat16.subnormalRange,
-    ``Sim.BFloat16.normalRelativeError, ``Sim.BFloat16.roundTrip]
+    ``Sim.BFloat16.normalRelativeError, ``Sim.BFloat16.roundTrip,
+    ``Sim.Thermal.nearestEven, ``Sim.Thermal.comfort, ``Sim.Thermal.justCold,
+    ``Sim.Thermal.lethal, ``Sim.Thermal.fusedThresholds]
   for name in claims do
     for dependency in ← collectAxioms name do
       unless #[``propext, ``Classical.choice, ``Quot.sound].contains dependency do
