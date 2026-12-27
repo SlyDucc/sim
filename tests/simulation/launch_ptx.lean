@@ -64,7 +64,6 @@ private def applyPass (name : String) (code : Array Row) (catalog : Bool) : IO U
   let some stop := branches[0]? | throw (IO.userError "missing bounds check")
   let some split := branches[1]? | throw (IO.userError "missing layout check")
   let headRows := code.extract 0 (split+1)
-  checkWrites headRows
   requireReturn code code[stop]!
   let width ← parameter headRows "1"
   let count ← parameter headRows "2"
@@ -78,6 +77,8 @@ private def applyPass (name : String) (code : Array Row) (catalog : Bool) : IO U
     | some ["ld.param.u32", reg, "[K_param_2]"] => (alt+2, reg)
     | _ => (alt+1, count)
   let some [op, _, lhs, rhs] := code[pos]? | throw (IO.userError "missing flat path")
+  -- The first flat-path instruction must leave the thread index available for the item calculation.
+  checkWrites (headRows ++ code.extract (alt+1) (pos+1))
   -- prepare() uses only the item. Its single world has no row register.
   if !catalog then
     let some ["mov.u32", world, "%ctaid.y"] := code[split+1]? | throw (IO.userError "wrong world row")
