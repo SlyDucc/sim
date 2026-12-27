@@ -63,6 +63,14 @@ def extract (code : Array Row) (first : Nat) : IO Unit := do
     found := found + 1
   unless found == 2 do throw (IO.userError "expected both charge paths")
 
+-- PTX accepts aliases such as %f01 for %f1. Compare tokens only in the notation emitted by NVCC.
+def canonical (word : String) : Bool :=
+  if !word.contains '%' then true
+  else if ["%ctaid.x", "%ctaid.y", "%nctaid.y", "%ntid.x", "%tid.x"].contains word then true
+  else ["%p", "@%p", "%f", "%r", "%rd", "%rs"].any fun start =>
+    let number := (word.drop start.length).toString
+    word.startsWith start && number.toNat?.any (fun n => toString n == number)
+
 def kernel (lines : Array String) (marker : String) : IO (Array Row) := do
   let mut code := #[]
   let mut inside := false
@@ -75,10 +83,16 @@ def kernel (lines : Array String) (marker : String) : IO (Array Row) := do
     if line == "}" then
       inside := false
       continue
+    if line.contains '/' then throw (IO.userError "unsupported comment in charge kernel")
     let parts := line.splitOn ";"
     unless parts.length == 1 || (parts.length == 2 && parts[1]!.trimAscii.isEmpty) do
       throw (IO.userError "multiple instructions on a PTX line")
-    let words := (parts.head!.splitToList (fun c => c.isWhitespace || c == ',')).filter (!·.isEmpty)
+    -- A vector destination such as {%f1, %f9} writes both registers (vector-write in check_charge_ptx.sh).
+    let separator := fun (c : Char) => c.isWhitespace || c == ',' || c == '{' || c == '}'
+    let words := (parts.head!.splitToList separator).filter (!·.isEmpty)
+    if words.head? != some ".reg" then
+      let registers := words.flatMap fun word => word.splitToList (fun c => c == '[' || c == ']' || c == '+')
+      unless registers.all canonical do throw (IO.userError s!"unsupported register in {line}")
     if !words.isEmpty then code := code.push words
   if inside || code.isEmpty then throw (IO.userError "incomplete charge kernel")
   return code
