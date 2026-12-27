@@ -33,8 +33,11 @@ Program read_kernel() {
       inside = false;
       continue;
     }
+    if (const size_t end = line.find(';'); end != string::npos) {
+      require(line.find_first_not_of(" \t\r", end + 1) == string::npos, "multiple instructions on a PTX line");
+      line.resize(end);
+    }
     std::replace(line.begin(), line.end(), ',', ' ');
-    std::replace(line.begin(), line.end(), ';', ' ');
     std::istringstream stream(line);
     Instruction words;
     for (string word; stream >> word;) words.push_back(word);
@@ -137,9 +140,10 @@ void translate(const Program& code, size_t path) {
     const auto& dst = inst.at(1);
     if (inst[0] == "add.s64" && dst.starts_with("%rd") && inst.size() == 4) continue;
     if (inst[0] == "st.global.f32") {
+      require(inst.size() == 3, "invalid float store");
       block.memory.at(dst) = block.read(inst.at(2));
     } else if (inst[0] == "st.global.u8") {
-      require(i == end, "unexpected byte store");
+      require(i == end && inst.size() == 3, "unexpected byte store");
       std::cout << "  (" << block.memory.at(temp) << ", " << block.memory.at(health) << ", " << block.memory.at(energy)
                 << ", " << block.read(inst.at(2)) << ")\n\n";
     } else {

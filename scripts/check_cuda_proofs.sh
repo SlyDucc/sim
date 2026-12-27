@@ -17,6 +17,14 @@ c++ -std=c++20 -Wall -Wextra -Wpedantic -Isrc tests/agents/thermal_ptx.cpp -o "$
 "$out/thermal_ptx" <"$ptx" >"$out/Device.lean"
 lean -DwarningAsError=true "$out/Device.lean"
 
+# A second operation on a store line must not disappear during translation.
+sed '/st\.global\.f32/s/;/; mov.b32 %f1, 0f00000000;/' "$ptx" >"$out/extra.ptx"
+if "$out/thermal_ptx" <"$out/extra.ptx" > /dev/null 2>"$out/extra.log" ||
+  ! grep -qF "multiple instructions" "$out/extra.log"; then
+  cat "$out/extra.log" >&2
+  exit 1
+fi
+
 # A valid translation with the wrong arithmetic must fail at the named equality.
 for path in 0 1; do
   awk -v path="$path" '
