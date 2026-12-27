@@ -3,6 +3,8 @@ cmake_minimum_required(VERSION 3.24)
 project(worlds_client LANGUAGES CXX)
 
 find_package(sim CONFIG REQUIRED)
+add_executable(generation_client generation_test.cpp)
+target_link_libraries(generation_client PRIVATE sim::sim)
 add_executable(worlds_client worlds_test.cpp)
 target_compile_options(worlds_client PRIVATE -O2 -ffp-contract=fast)
 if(NOT CMAKE_CROSSCOMPILING AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")

@@ -8,7 +8,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-27T00:41:10Z"
+  at: "2026-12-27T04:01:56Z"
 stale_after: "2027-06-27"
 ---
 
@@ -27,6 +27,7 @@ Both interfaces use the same [state](../../src/worlds/state.h) and [schedule](..
 | :--- | :--- | :--- |
 | `sim::make_grid` | X, Y, Z, and optional world count | Grid with checked dimensions |
 | `sim::Worlds` | Grid and first seed | Independent worlds with air inside a bedrock shell |
+| `sim::generate_world` | One host grid, cells, and optional seed and settings | Replaces cells and returns a layout |
 | `sim::material_id` | Material name | Byte ID in the default catalog |
 | `sim::Worlds::cells` | None | Mutable view of all fields |
 | `sim::Worlds::enable_flow` | Current world state | Adds pressure and motion fields |
@@ -55,7 +56,58 @@ A batch of zero worlds does no work. Gravity points toward decreasing `y`.
 
 The C++ views store each `bfloat16` value as its 16 bits.
 Use `sim::from_bf16` and `sim::to_bf16` for conversions.
-Physics alone can omit dig progress and moisture. The agent interface needs both fields. Only fluid worlds need the five pressure and motion fields.
+Physics alone can omit dig progress and moisture. World generation and the agent interface need both fields.
+Only fluid worlds need the five pressure and motion fields.
+
+## World generation
+
+Include [generation.h](../../src/worlds/generation.h) and link to `sim::sim`.
+`generate_world(grid, cells, seed, options, chem, customize)` fills one world on the CPU.
+The seed defaults to zero and controls the layout independently of the physics key and tick.
+Supply all cell fields, including dig progress and moisture, without pressure or motion fields.
+Use the default catalog or tables with the same material order.
+
+For a batch, pass a grid with one world and the view `host.cells().world(host.grid(), w)` for each world `w`.
+After the last call, use `host.enable_flow()` if you need fluids.
+For CUDA, construct `sim::DeviceWorlds device(host, stream)` after all host edits.
+The constructor copies the state to the GPU.
+
+### Presets and options
+
+`sim::world_presets()` lists the names for `sim::WorldOptions::preset`.
+The [generation tests](../../tests/worlds/generation_test.cpp) run every preset on a `32 × 16 × 32` grid.
+
+| Preset | Layout and options |
+| :--- | :--- |
+| `ecosystem`, `arid`, `forest`, `highlands`, `wetland` | Single biome. The default is `ecosystem`. |
+| `patchwork` | Set `region_side` to at least 8 cells, default 16. Sim uses all biomes when `region_biomes` is empty. |
+| `flat_forage`, `flat_distractors` | Flat terrain with food |
+| `blank`, `empty` | Both start with air inside bedrock. `empty` adds a soil floor. |
+| `water_cycle`, `fire_cycle`, `plant_cycle`, `support_collapse`, `powder_flow` | Physics scenes |
+| `stage2` | `agents` sets the spawn count. With `per_cue = 10`, Sim places 10 fruit and 10 seeds. |
+| `stage3`, `comm`, `building`, `step_up` | Square rooms. Set `side` to 0 through 3 to fix the orientation. |
+| `reachable`, `depth`, `adaptation` | Scripted tasks with starting positions |
+
+For `comm`, `food_side` chooses the west chamber with 0 or the east chamber with 1 before rotation.
+For `building`, `n_bricks` sets the brick count. For `step_up`, it sets a maximum.
+Sim leaves the starting position free and places up to one brick per available column on the near floor.
+Set `breach_width` to 1 or 2 for `building`, or `ledge_height` to 2 or 3 for `step_up`.
+
+Only presets in `sim::environment_names()` support `extra_food_density`.
+This option sets the target number of extra food items per interior column. The default is zero.
+The optional `edible` table marks existing food by material ID.
+
+### Custom terrain and starting positions
+
+Sim runs the optional [callback](../../README.md#generate-terrain) after the preset and any extra food placement.
+Use `WorldCanvas::set` for one interior cell or `load_materials` for a complete grid with a bedrock shell.
+Both calls set the initial temperatures for the materials.
+
+`WorldLayout::spawn` holds interior `[x,y,z]` positions.
+`WorldLayout::fields` holds named integers, integer lists, position lists, or byte masks in `[X,Z]` order.
+For terrain without positions, use `safe_spawn_spots` and `choose_spawns` on the final materials.
+To keep the cells during an [agent reset](agent-interface.md#reset), use `ResetMode::UseCells`.
+Pass the positions separately in `Reset::spawn` in `[worlds,agents,3]` order.
 
 ## Owned state
 

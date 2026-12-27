@@ -38,6 +38,8 @@ struct Columns {
 
 }  // namespace
 
+std::span<const std::string_view> material_names() { return kNames; }
+
 uint8_t material_id(std::string_view name) {
   const auto* found = std::find(std::begin(kNames), std::end(kNames), name);
   if (found == std::end(kNames)) throw std::invalid_argument("unknown material");
