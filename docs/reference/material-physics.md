@@ -8,7 +8,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-29T20:44:00Z"
+  at: "2026-12-29T21:19:00Z"
 stale_after: "2027-06-29"
 ---
 
@@ -83,6 +83,7 @@ The [generation tests](../../tests/worlds/generation_test.cpp) run every preset 
 | `groves` | Small rock formations and groups of plants around shallow pools |
 | `valleys` | Longer rock ridges with routes around their ends and larger pools |
 | `washes` | The same ridges and pools as `valleys`, with sand and patches of soil over rock |
+| `oases` | The same ground as `washes`, with plants, seeds, and fruit near the wider soil banks |
 | `patchwork` | Set `region_side` to at least 8 cells, default 16. Sim uses all biomes when `region_biomes` is empty. |
 | `flat_forage`, `flat_distractors` | Flat terrain with food |
 | `blank`, `empty` | Both start with air inside bedrock. `empty` adds a soil floor. |
@@ -115,6 +116,21 @@ Those sites have the same starting priority as sites one step from a pool with s
 Water moistens nearby soil. The [life pass](#fruit-and-seeds) controls growth and decay after generation.
 Agents can change the future food supply by eating plants or taking fruit before it leaves a seed.
 These three presets leave the starting positions to the caller. The default biomes for `patchwork` stay the same.
+
+### Oases
+
+Compare `oases` and `washes` with the same grid and seed.
+The [generator](../../src/worlds/generation/habitat.cpp) keeps the same rock, water, sand, and soil.
+Both presets start with 32 plants, 8 seeds, and 5 fruit on a `32 × 16 × 32` grid before extra food.
+
+Each ground site belongs to a nearest pool along paths around the ridges.
+The generator first uses sites around pools with soil banks two or three cells wide.
+Those sites include sand beyond the soil. If these sites lack space, the generator also uses sites around other pools.
+On a small grid with one pool, both presets can give the same result.
+
+The locations and ages of plants and food can differ. The same [life pass](#fruit-and-seeds) controls later growth.
+Choose the [starting positions](#custom-terrain-and-starting-positions) after generation.
+A plant can change the height of a safe position.
 
 ### Custom terrain and starting positions
 

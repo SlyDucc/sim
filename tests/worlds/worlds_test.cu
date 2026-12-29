@@ -1,6 +1,7 @@
 #include <cuda_runtime.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -17,16 +18,16 @@
 
 namespace {
 
-void check_generated_batch() {
-  constexpr std::string_view kHabitats[] = {"groves", "valleys", "washes"};
-  const auto grid = sim::make_grid(16, 10, 16, 2 + std::size(kHabitats));
+void check_generated_batch(int side, int height, uint64_t terrain_seed) {
+  constexpr std::string_view kHabitats[] = {"groves", "valleys", "washes", "oases"};
+  const auto grid = sim::make_grid(side, height, side, 2 + std::size(kHabitats));
   const auto single = sim::make_grid(grid.nx, grid.ny, grid.nz);
   sim::Worlds host(grid, 42), downloaded(grid);
   sim::generate_world(single, host.cells().world(grid, 0), 42);
   sim::generate_world(single, host.cells().world(grid, 1), 43, {.preset = "blank"}, sim::default_catalog(),
                       [](sim::WorldCanvas canvas, sim::WorldLayout&) { canvas.set(4, 3, 4, sim::material_id("ice")); });
   for (int w = 2; w < grid.worlds; ++w) {
-    sim::generate_world(single, host.cells().world(grid, w), 44, {.preset = kHabitats[w - 2]});
+    sim::generate_world(single, host.cells().world(grid, w), terrain_seed, {.preset = kHabitats[w - 2]});
   }
   sim::DeviceWorlds device(host, cudaStreamPerThread);
   const auto check = [&] {
@@ -255,7 +256,8 @@ int main() {
       device.download(worlds);
     });
     replay::check_reserved_flow(run_reserved_flow);
-    check_generated_batch();
+    check_generated_batch(16, 10, 44);
+    check_generated_batch(32, 16, 56000);
     check_direct_passes();
     check_pressure(sim::make_grid(4, 4, 4, 3), 4);
     check_pressure(sim::make_grid(16, 10, 16, 3), 5);

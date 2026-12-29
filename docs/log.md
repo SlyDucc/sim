@@ -85,3 +85,4 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
   [random starting positions](reference/material-physics.md#custom-terrain-and-starting-positions).
 - Explained how the sampling order keeps the same ground columns when plant heights change.
 - Described where plants start near pools without soil in `washes`.
+- Added the [oases preset](reference/material-physics.md#oases) for groups of plants near wide soil banks.

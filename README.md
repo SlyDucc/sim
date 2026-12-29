@@ -100,6 +100,7 @@ int main() {
 
 To grow food near shallow pools, pass `{.preset = "groves"}` as the fourth argument to `sim::generate_world`.
 Use `"valleys"` or `"washes"` to compare different soils on the same terrain.
+Use [`"oases"`](docs/reference/material-physics.md#oases) to group food near the wider soil banks in `"washes"`.
 Use `sim::sample_spawns(sites, 2, 42)` for two distinct random starts from the same list.
 
 For custom terrain, replace the lines from `sim::generate_world` through `sim::choose_spawns` with this code.
