@@ -16,7 +16,7 @@
 namespace {
 
 namespace action = sim::agents::action_detail;
-constexpr std::string_view kHabitats[] = {"groves", "valleys"};
+constexpr std::string_view kHabitats[] = {"groves", "valleys", "washes"};
 using Stock = std::array<int, 3>;
 
 void check(bool condition, const std::string& message) {
@@ -108,6 +108,26 @@ void check_access(sim::Grid g, sim::Cells cells, uint64_t seed, bool extra_food)
   }
 }
 
+void check_washes(sim::Grid g, std::span<const uint8_t> material, uint64_t seed) {
+  sim::Worlds valley(g);
+  sim::generate_world(g, valley.cells(), seed, {.preset = "valleys"});
+  const auto reference = valley.cells().material;
+  const auto water = sim::material_id("water"), rock = sim::material_id("rock");
+  const auto sand = sim::material_id("sand"), soil = sim::material_id("soil");
+  int sandy = 0, fertile = 0;
+  for (int i = 0; i < g.n; ++i) {
+    if (!g.interior(i)) continue;
+    if ((material[i] == water) != (reference[i] == water)) throw std::runtime_error("washes changed pool locations");
+    if (g.y(i) >= 3 && (material[i] == rock) != (reference[i] == rock)) {
+      throw std::runtime_error("washes changed the valley ridges");
+    }
+    if (g.y(i) == 1 && material[i] != rock) throw std::runtime_error("permeable wash floor");
+    sandy += material[i] == sand;
+    fertile += material[i] == soil;
+  }
+  if (g.nx == 32 && g.ny == 16 && g.nz == 32) check(sandy && fertile, "missing mix of sand and soil in washes");
+}
+
 Stock check_world(sim::Grid g, std::string_view name, uint64_t seed) {
   sim::Worlds world(g);
   const auto cells = world.cells();
@@ -126,6 +146,7 @@ Stock check_world(sim::Grid g, std::string_view name, uint64_t seed) {
   check(std::ranges::all_of(counts, [](int n) { return n > 0; }), "missing vegetation");
   check(std::ranges::count(material, sim::material_id("water")) > 0, "missing water");
   if (g.nx == 32 && g.ny == 16 && g.nz == 32) check(counts == Stock{32, 8, 5}, "standard food budget changed");
+  if (name == "washes") check_washes(g, material, seed);
   check_access(g, cells, seed, false);
 
   sim::Worlds enriched(g);
@@ -275,6 +296,7 @@ int main() try {
   check_grids();
   const int groves = check_variation("groves");
   const int valleys = check_variation("valleys");
+  check_variation("washes");
   check(valleys > groves, "valleys missing larger rock formations");
   for (auto name : kHabitats) {
     check_replay(name);

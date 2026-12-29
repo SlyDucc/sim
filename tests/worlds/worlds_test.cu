@@ -5,6 +5,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "fluids/pipe.cuh"
@@ -17,19 +18,31 @@
 namespace {
 
 void check_generated_batch() {
-  const auto grid = sim::make_grid(16, 10, 16, 2);
+  constexpr std::string_view kHabitats[] = {"groves", "valleys", "washes"};
+  const auto grid = sim::make_grid(16, 10, 16, 2 + std::size(kHabitats));
   const auto single = sim::make_grid(grid.nx, grid.ny, grid.nz);
   sim::Worlds host(grid, 42), downloaded(grid);
   sim::generate_world(single, host.cells().world(grid, 0), 42);
   sim::generate_world(single, host.cells().world(grid, 1), 43, {.preset = "blank"}, sim::default_catalog(),
                       [](sim::WorldCanvas canvas, sim::WorldLayout&) { canvas.set(4, 3, 4, sim::material_id("ice")); });
-  sim::DeviceWorlds device(host, cudaStreamPerThread);
-  device.download(downloaded);
-  for (int w = 0; w < grid.worlds; ++w) {
-    if (replay::digest(host, w) != replay::digest(downloaded, w)) {
-      throw std::runtime_error("CUDA upload changed generated cells");
-    }
+  for (int w = 2; w < grid.worlds; ++w) {
+    sim::generate_world(single, host.cells().world(grid, w), 44, {.preset = kHabitats[w - 2]});
   }
+  sim::DeviceWorlds device(host, cudaStreamPerThread);
+  const auto check = [&] {
+    device.download(downloaded);
+    for (int w = 0; w < grid.worlds; ++w) {
+      if (replay::digest(host, w) != replay::digest(downloaded, w)) {
+        throw std::runtime_error("CUDA generation mismatch in world " + std::to_string(w) + " at tick " +
+                                 std::to_string(host.ticks()[w]));
+      }
+    }
+  };
+  check();
+  const auto plan = sim::pass_rates_for_ticks(1);
+  host.advance(plan);
+  device.advance(plan);
+  check();
 }
 
 void check_pressure(sim::Grid g, int iterations) {
