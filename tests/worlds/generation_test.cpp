@@ -146,7 +146,7 @@ void check_sample_spawns() {
   const auto draw = sim::sample_spawns(repeated, 5, 42);
   check(draw == sim::sample_spawns(unique, 5, 42), "site order or duplicates changed the sampled starts");
   check(draw != unique && std::ranges::is_permutation(draw, unique), "expected a shuffled set of distinct starts");
-  check(draw != sim::sample_spawns(unique, 5, (uint64_t{1} << 32) + 42), "sampling ignored high seed bits");
+  check(draw != sim::sample_spawns(unique, 5, (uint64_t{1} << 32U) + 42), "sampling ignored high seed bits");
   check(sim::sample_spawns(unique, 1, 42).front() == draw.front(), "agent count changed the first draw");
   rejects([&] { sim::sample_spawns(repeated, 6); }, "accepted more agents than distinct sites");
   rejects([&] { sim::sample_spawns(unique, 0); }, "sampled starts for zero agents");
