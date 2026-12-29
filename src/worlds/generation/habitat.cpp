@@ -135,7 +135,8 @@ void washes(WorldCanvas world, Draws& draws, std::vector<Site>& sites) {
   for (auto& site : sites) {
     const int width = std::max(0, 3 - 5 * rank[site.pool] / count);
     world.cells.material[site.index] = site.distance <= width ? soil : sand;
-    if (width == 0) site.priority += std::abs(site.distance - 4) - site.distance;
+    // Give the sandy shoulder four steps inland the same base priority as the nearest wet bank.
+    if (width == 0) site.priority += 1 + std::abs(site.distance - 4) - site.distance;
   }
 }
 

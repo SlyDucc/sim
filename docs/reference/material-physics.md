@@ -8,7 +8,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-29T20:39:00Z"
+  at: "2026-12-29T20:44:00Z"
 stale_after: "2027-06-29"
 ---
 
@@ -109,6 +109,8 @@ Plants near the same pool tend to have similar ages. A strip of dry ground follo
 Use the same grid and seed for `valleys` and `washes` to keep the ridges and water in the same locations.
 In `washes`, sand dries faster than soil. Moist sand can support fruit production, but seeds need moist soil to sprout.
 The width of the soil along a pool ranges from zero to three cells.
+Where a pool has no soil, plants tend to start four steps inland.
+Those sites have the same starting priority as sites one step from a pool with soil.
 
 Water moistens nearby soil. The [life pass](#fruit-and-seeds) controls growth and decay after generation.
 Agents can change the future food supply by eating plants or taking fruit before it leaves a seed.

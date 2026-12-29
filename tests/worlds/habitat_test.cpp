@@ -128,6 +128,24 @@ void check_washes(sim::Grid g, std::span<const uint8_t> material, uint64_t seed)
   if (g.nx == 32 && g.ny == 16 && g.nz == 32) check(sandy && fertile, "missing mix of sand and soil in washes");
 }
 
+void check_wash_planting() {
+  const auto grid = sim::make_grid(32, 16, 32);
+  const auto plant = sim::material_id("plant"), soil = sim::material_id("soil"), sand = sim::material_id("sand");
+  sim::Worlds world(grid);
+  // An extra point of priority on the sandy shoulder previously left both maps with no crop on soil.
+  for (int seed : {56092, 56419}) {
+    sim::generate_world(grid, world.cells(), seed, {.preset = "washes"});
+    const auto material = world.cells().material;
+    bool on_soil = false, on_sand = false;
+    for (int i = grid.nz; i < grid.n; ++i) {
+      if (material[i] != plant) continue;
+      on_soil |= material[i - grid.nz] == soil;
+      on_sand |= material[i - grid.nz] == sand;
+    }
+    check(on_soil && on_sand, "missing wash plants on soil or sand at seed " + std::to_string(seed));
+  }
+}
+
 Stock check_world(sim::Grid g, std::string_view name, uint64_t seed) {
   sim::Worlds world(g);
   const auto cells = world.cells();
@@ -293,6 +311,7 @@ void check_renewal(std::string_view name) {
 }  // namespace
 
 int main() try {
+  check_wash_planting();
   check_grids();
   const int groves = check_variation("groves");
   const int valleys = check_variation("valleys");
