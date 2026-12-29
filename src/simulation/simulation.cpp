@@ -40,6 +40,7 @@ size_t workspace_bytes(Grid grid, int kinds, bool fluid) {
 }
 
 void detail::validate(const Batch& batch, const Schedule& schedule, std::span<std::byte> workspace) {
+  if (schedule.season_ticks < 0) throw std::invalid_argument("negative season length");
   const auto& c = batch.cells;
   const auto& chem = batch.chem;
   const bool fluid = c.pressure_pa != nullptr;

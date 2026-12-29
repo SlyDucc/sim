@@ -141,6 +141,7 @@ void advance(const Exec& exec, Batch batch, Schedule plan, Workspace ws, Coeffic
     }
     const uint8_t* previous = ws.original;
     Pass p{g, c, batch.chem, ws.scratch, ws.phases, coefficients};
+    const ecology::Season season{batch.tick, step, plan.season_ticks};
     for (int idx = 0; idx < plan.count; ++idx) {
       if (!batch.dynamic_rates && skip_scheduled_pass(plan.residue, step, plan.rates[idx])) continue;
       p.phases = ws.phases + static_cast<size_t>(idx) * g.worlds;
@@ -174,13 +175,13 @@ void advance(const Exec& exec, Batch batch, Schedule plan, Workspace ws, Coeffic
           charge(exec, p);
           break;
         case Operation::Life:
-          life(exec, p);
+          life(exec, p, season);
           break;
         case Operation::Age:
-          advance_age(exec, p);
+          advance_age(exec, p, season);
           break;
         case Operation::Light:
-          life_columns<false>(exec, p);
+          life_columns<false>(exec, p, season);
           break;
         case Operation::Emit:
           apply_emits<false>(exec, p);

@@ -43,6 +43,7 @@ struct Schedule {
                                Operation::Heat, Operation::Fire,    Operation::Charge,
                                Operation::Life, Operation::Fields,  Operation::Moisture};
   int rates[kMaxPasses] = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+  int season_ticks = 0;  // Physics ticks per full daylight cycle. Zero keeps the sky constant.
 };
 
 // The caller owns contiguous buffers for the duration of the run. Each world
