@@ -138,6 +138,21 @@ void check_patchwork(sim::Grid grid) {
   }
 }
 
+void check_sample_spawns() {
+  const std::vector<sim::Position> unique{{1, 1, 1}, {1, 2, 2}, {2, 1, 3}, {3, 2, 2}, {3, 2, 3}};
+  auto repeated = unique;
+  std::ranges::reverse(repeated);
+  repeated.push_back(unique[2]);
+  const auto draw = sim::sample_spawns(repeated, 5, 42);
+  check(draw == sim::sample_spawns(unique, 5, 42), "site order or duplicates changed the sampled starts");
+  check(draw != unique && std::ranges::is_permutation(draw, unique), "expected a shuffled set of distinct starts");
+  check(draw != sim::sample_spawns(unique, 5, (uint64_t{1} << 32) + 42), "sampling ignored high seed bits");
+  check(sim::sample_spawns(unique, 1, 42).front() == draw.front(), "agent count changed the first draw");
+  rejects([&] { sim::sample_spawns(repeated, 6); }, "accepted more agents than distinct sites");
+  rejects([&] { sim::sample_spawns(unique, 0); }, "sampled starts for zero agents");
+  rejects([&] { sim::sample_spawns({}, 1); }, "sampled from an empty list");
+}
+
 void check_spawn_and_food() {
   const auto g = sim::make_grid(4, 6, 6);
   const auto chem = sim::default_catalog();
@@ -352,6 +367,7 @@ int main() try {
   check_presets(grid);
   check_default(grid);
   check_patchwork(grid);
+  check_sample_spawns();
   check_spawn_and_food();
   check_food_temperature(grid);
   check_custom();

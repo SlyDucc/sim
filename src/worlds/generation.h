@@ -69,6 +69,8 @@ std::vector<Position> safe_spawn_spots(Grid grid, std::span<const uint8_t> mater
                                        Chemistry chem = default_catalog());
 std::vector<Position> choose_spawns(std::span<const Position> spots, int count, bool cluster = false,
                                     uint64_t seed = 0);
+// Sample distinct coordinates in agent order. Repeated entries and input order do not affect the draw.
+std::vector<Position> sample_spawns(std::span<const Position> spots, int count, uint64_t seed = 0);
 void scatter_food(Grid grid, std::span<uint8_t> material, Chemistry chem, uint64_t seed, double density,
                   std::span<const uint8_t> edible = {}, std::span<const uint8_t> foods = {});
 }  // namespace sim
