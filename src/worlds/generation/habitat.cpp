@@ -27,6 +27,19 @@ bool bank(Grid g, int site) {
   return inside(g.x(site), g.nx) && inside(g.z(site), g.nz);
 }
 
+// A pool can cut off dry land at a narrow pass. Keep a connected path around each added water cell.
+bool connected_bank(Grid g, const uint8_t* material, int site, uint8_t soil) {
+  const int x = g.stride(0);
+  bool previous = material[site + x - 1] == soil;
+  int stretches = 0;
+  for (int offset : {x, x + 1, 1, 1 - x, -x, -x - 1, -1, x - 1}) {
+    const bool dry = material[site + offset] == soil;
+    if (dry && !previous) ++stretches;
+    previous = dry;
+  }
+  return stretches <= 1;
+}
+
 std::vector<int> springs(WorldCanvas world, Draws& draws, int area) {
   const auto g = world.grid;
   const auto soil = material_id("soil");
@@ -71,7 +84,7 @@ std::vector<Site> pools(WorldCanvas world, Draws& draws, int area, bool valleys)
       const int i = edge[slot];
       edge[slot] = edge.back();
       edge.pop_back();
-      if (material[i] != soil || !bank(g, i)) continue;
+      if (material[i] != soil || !bank(g, i) || !connected_bank(g, material, i, soil)) continue;
       // Soil sinks in water. Keep the water at the same level as the bank.
       material[i] = water;
       sites.push_back({i, 0, season, 0.0});
@@ -104,6 +117,21 @@ void banks(WorldCanvas world, Draws& draws, std::vector<Site>& sites) {
   sites.erase(sites.begin(), sites.begin() + static_cast<std::ptrdiff_t>(water));
 }
 
+// Water sits one step below the ground. A stem on the last free bank would require a two-step climb.
+bool blocks_exit(WorldCanvas world, const FloorMask& taken, int site) {
+  const auto g = world.grid;
+  const auto water = material_id("water");
+  for (int i : neighbors(g, site)) {
+    if (world.cells.material[i] != water) continue;
+    const auto adjacent = neighbors(g, i);
+    const auto free = [&](int j) {
+      return !taken[j] && world.cells.material[j] != water && world.cells.material[j + g.nz] == world.chem.air;
+    };
+    if (std::ranges::count_if(adjacent, free) <= 2) return true;
+  }
+  return false;
+}
+
 void vegetation(WorldCanvas world, Draws& draws, int area, std::vector<Site>& sites) {
   const auto g = world.grid;
   const auto soil = material_id("soil");
@@ -113,7 +141,15 @@ void vegetation(WorldCanvas world, Draws& draws, int area, std::vector<Site>& si
   const int seeds = std::max(2, stems / 2), fruits = std::max(1, stems / 3);
   std::erase_if(sites, [&](const Site& s) { return !bank(g, s.index); });
   std::ranges::sort(sites, {}, &Site::priority);
-  const int count = std::min({static_cast<int>(sites.size()), area / 2, 2 * stems + seeds + fruits});
+  const int budget = std::min(area / 2, 2 * stems + seeds + fruits);
+  int count = 0;
+  FloorMask taken(g.n);
+  for (const auto& site : sites) {
+    if (site.distance == 1 && blocks_exit(world, taken, site.index)) continue;
+    taken[site.index] = 1;
+    sites[count++] = site;
+    if (count == budget) break;
+  }
   sites.resize(count);
   // Adjacent plants tend to ripen together. Individual variation keeps each stand mixed.
   for (auto& site : sites) site.season = 0.6 * site.season + 0.4 * draws.random();
@@ -140,7 +176,7 @@ void habitat(WorldCanvas world, bool valleys) {
   banks(world, draws, sites);
   vegetation(world, draws, area, sites);
   temperatures(world);
-  world.hydrate(4, 0.08f);
+  world.hydrate(1, 0.04f);
 }
 
 }  // namespace sim::generation
