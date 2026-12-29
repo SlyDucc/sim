@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 #include "worlds/generation/internal.h"
@@ -15,6 +16,7 @@ namespace {
 struct Site {
   int index;
   int distance;
+  int pool;
   double season;
   double priority;
 };
@@ -87,7 +89,7 @@ std::vector<Site> pools(WorldCanvas world, Draws& draws, int area, bool valleys)
       if (material[i] != soil || !bank(g, i) || !connected_bank(g, material, i, soil)) continue;
       // Soil sinks in water. Keep the water at the same level as the bank.
       material[i] = water;
-      sites.push_back({i, 0, season, 0.0});
+      sites.push_back({i, 0, static_cast<int>(n), season, 0.0});
       --remaining;
       for (int j : neighbors(g, i)) {
         if (material[j] == soil) edge.push_back(j);
@@ -110,11 +112,31 @@ void banks(WorldCanvas world, Draws& draws, std::vector<Site>& sites) {
       if (material[i] != soil || visited[i]) continue;
       visited[i] = 1;
       const int distance = site.distance + 1;
-      sites.push_back({i, distance, site.season, distance + 3.5 * draws.random()});
+      sites.push_back({i, distance, site.pool, site.season, distance + 3.5 * draws.random()});
       if (distance > 3 || (distance == 3 && draws.random() < 0.5)) material[i] = clay;
     }
   }
   sites.erase(sites.begin(), sites.begin() + static_cast<std::ptrdiff_t>(water));
+}
+
+void washes(WorldCanvas world, Draws& draws, std::vector<Site>& sites) {
+  const auto g = world.grid;
+  const auto rock = material_id("rock"), sand = material_id("sand"), soil = material_id("soil");
+  // A shallow bed of rock keeps water from spreading through a second layer of soil.
+  if (habitat_floor(g) > 1) {
+    for (int x = 1; x < g.nx - 1; ++x) {
+      for (int z = 1; z < g.nz - 1; ++z) world.cells.material[g.index(x, 1, z)] = rock;
+    }
+  }
+  if (sites.empty()) return;
+  // Some catchments retain soil near water. Plants on sand can bear fruit, but seeds need soil to sprout.
+  const int count = std::ranges::max(sites, {}, &Site::pool).pool + 1;
+  const auto rank = draws.permutation(count);
+  for (auto& site : sites) {
+    const int width = std::max(0, 3 - 5 * rank[site.pool] / count);
+    world.cells.material[site.index] = site.distance <= width ? soil : sand;
+    if (width == 0) site.priority += std::abs(site.distance - 4) - site.distance;
+  }
 }
 
 // Water sits one step below the ground. A stem on the last free bank would require a two-step climb.
@@ -134,7 +156,7 @@ bool blocks_exit(WorldCanvas world, const FloorMask& taken, int site) {
 
 void vegetation(WorldCanvas world, Draws& draws, int area, std::vector<Site>& sites) {
   const auto g = world.grid;
-  const auto soil = material_id("soil");
+  const auto soil = material_id("soil"), clay = material_id("clay");
   const auto fruit = material_id("fruit"), plant = material_id("plant"), seed = material_id("seed");
   // Match the ecosystem's plant count at its mean stem height of two cells.
   const int stems = std::max(2, static_cast<int>(std::nearbyint(area * 0.018)));
@@ -158,7 +180,7 @@ void vegetation(WorldCanvas world, Draws& draws, int area, std::vector<Site>& si
     const auto& site = sites[i];
     const auto id = i >= count - fruits ? fruit : i < seeds ? seed : plant;
     const int above = site.index + g.nz;
-    world.cells.material[site.index] = soil;
+    if (world.cells.material[site.index] == clay) world.cells.material[site.index] = soil;
     world.cells.material[above] = id;
     const double fraction = 0.5 * site.season + 0.3 * draws.random();
     const int max_age = std::clamp(world.chem.max_age[id], 0, 255);
@@ -168,15 +190,18 @@ void vegetation(WorldCanvas world, Draws& draws, int area, std::vector<Site>& si
 
 }  // namespace
 
-void habitat(WorldCanvas world, bool valleys) {
+void habitat(WorldCanvas world, std::string_view name) {
+  const bool valleys = name != "groves";
   habitat_terrain(world, valleys);
   const int area = (world.grid.nx - 2) * (world.grid.nz - 2);
-  Draws draws(world.seed ^ 0x7761746572736864ULL);
+  constexpr uint64_t kWatershedSalt = 0x7761746572736864ULL;
+  Draws draws(world.seed ^ kWatershedSalt);
   auto sites = pools(world, draws, area, valleys);
   banks(world, draws, sites);
+  if (name == "washes") washes(world, draws, sites);
   vegetation(world, draws, area, sites);
   temperatures(world);
-  world.hydrate(1, 0.04f);
+  world.hydrate(1, name == "washes" ? 0.35f : 0.04f);
 }
 
 }  // namespace sim::generation
