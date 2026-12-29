@@ -38,6 +38,7 @@ Sim needs no external checkout or JAX runtime.
 
 Record the Sim revision, material catalog, backend, and precision flags.
 Keep the initial cell fields, agent state, world identities, tick, pass order, and rates identical.
+Record [`season_ticks`](material-physics.md#seasonal-daylight) with the schedule. Its default is zero.
 Include shapes, axis order, and data types. Record the random generator, key derivation, and draw order.
 
 A seed alone cannot describe the draws.

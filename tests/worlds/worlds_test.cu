@@ -43,6 +43,12 @@ void check_generated_batch() {
   host.advance(plan);
   device.advance(plan);
   check();
+  auto seasonal = plan;
+  seasonal.season_ticks = 960;
+  seasonal.ticks = 2;
+  host.advance(seasonal);
+  device.advance(seasonal);
+  check();
 }
 
 void check_pressure(sim::Grid g, int iterations) {

@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "../biology/seasons.h"
 #include "worlds/worlds.h"
 
 namespace replay {
@@ -467,6 +468,10 @@ void check_static_pressure(Run run) {
 
 template <class Run>
 void check_worlds(Run run) {
+  check_dormancy(run);
+  check_spring(run);
+  check_growing_regions(run);
+  check_season_clock(run);
   check_fruit_decay(run);
   check_charge_ties(run, "metal");
   check_clay_moisture(run);
