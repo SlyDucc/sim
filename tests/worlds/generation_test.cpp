@@ -148,6 +148,11 @@ void check_sample_spawns() {
   check(draw != unique && std::ranges::is_permutation(draw, unique), "expected a shuffled set of distinct starts");
   check(draw != sim::sample_spawns(unique, 5, (uint64_t{1} << 32U) + 42), "sampling ignored high seed bits");
   check(sim::sample_spawns(unique, 1, 42).front() == draw.front(), "agent count changed the first draw");
+  auto raised = unique;
+  raised[0][1] = 3;
+  const auto high = sim::sample_spawns(raised, 5, 42);
+  const auto column = [](sim::Position p) { return std::pair{p[0], p[2]}; };
+  check(std::ranges::equal(draw, high, std::ranges::equal_to{}, column, column), "height changed the sampled columns");
   rejects([&] { sim::sample_spawns(repeated, 6); }, "accepted more agents than distinct sites");
   rejects([&] { sim::sample_spawns(unique, 0); }, "sampled starts for zero agents");
   rejects([&] { sim::sample_spawns({}, 1); }, "sampled from an empty list");

@@ -8,7 +8,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-29T20:36:00Z"
+  at: "2026-12-29T20:39:00Z"
 stale_after: "2027-06-29"
 ---
 
@@ -125,8 +125,10 @@ Both calls set the initial temperatures for the materials.
 
 For terrain without positions, call `safe_spawn_spots` on the final materials.
 Use `choose_spawns` to spread agents across the list or start them in a group.
+
 Use `sample_spawns(spots, count, seed)` for a uniform draw without replacement.
-It sorts the coordinates, skips duplicates, and returns the selected positions in random agent order.
+It sorts positions by `x`, then `z`, then `y`, skips duplicates, and returns the selected positions in random agent order.
+If only the height of a start changes, the same seed chooses the same ground columns.
 The seed controls a separate random stream. Supply at least `count` distinct positions and a positive `count`.
 
 To keep the cells during an [agent reset](agent-interface.md#reset), use `ResetMode::UseCells`.

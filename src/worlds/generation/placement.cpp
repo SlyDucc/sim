@@ -138,7 +138,9 @@ std::vector<Position> choose_spawns(std::span<const Position> spots, int count, 
 std::vector<Position> sample_spawns(std::span<const Position> spots, int count, uint64_t seed) {
   check_spawn_count(spots, count);
   std::vector<Position> result(spots.begin(), spots.end());
-  if (!std::ranges::is_sorted(result)) std::ranges::sort(result);
+  // Keep each ground column at the same rank when a plant raises its starting position.
+  const auto column_order = [](const Position& p) { return Position{p[0], p[2], p[1]}; };
+  std::ranges::sort(result, {}, column_order);
   result.erase(std::unique(result.begin(), result.end()), result.end());
   check_spawn_count(result, count);
 
