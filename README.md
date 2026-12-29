@@ -98,6 +98,9 @@ int main() {
 }
 ```
 
+To grow food near shallow pools, pass `{.preset = "groves"}` or `{.preset = "valleys"}` as the fourth argument to
+`sim::generate_world`. Use `sim::sample_spawns(sites, 2, 42)` for two distinct random starts from the same list.
+
 For custom terrain, replace the lines from `sim::generate_world` through `sim::choose_spawns` with this code.
 The `blank` preset gives you air inside a bedrock shell.
 The callback adds a rock at `y = 1` and sets the starting position at `y = 2`.
