@@ -8,8 +8,8 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-27T04:01:56Z"
-stale_after: "2027-06-27"
+  at: "2026-12-29T19:32:00Z"
+stale_after: "2027-06-29"
 ---
 
 # Material physics interface
@@ -137,6 +137,17 @@ Reuse that workspace after completion. Concurrent calls need independent storage
 The borrowed calls change the cell fields in place. The caller advances its own clocks.
 Keep each key stable and add the number of completed ticks to each start tick.
 A direct pass uses its supplied key and phase. A scheduled pass derives its key from the tick and pass position.
+
+## Fruit and seeds
+
+In the [default catalog](../../src/catalog/catalog.inc), plants produce fruit and turn into rot at their age limit.
+Fruit stays in its cell until age 80 unless another action or pass changes it.
+At age 80 it becomes one seed in that cell. Fruit never emits seeds into nearby cells.
+
+The [life pass](../../src/biology/ecology.h) updates age before it checks growth.
+The new seed starts at age zero and can sprout during that pass if conditions allow.
+An [agent that eats the fruit](agent-interface.md#step) before the pass leaves no seed.
+For an older [replay](determinism-and-parity.md#replay-inputs), keep the original catalog.
 
 ## Movement
 
