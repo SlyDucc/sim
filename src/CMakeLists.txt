@@ -2,6 +2,7 @@ add_library(sim STATIC simulation/simulation.cpp worlds/worlds.cpp agents/enviro
 target_sources(sim PRIVATE
   worlds/generation.cpp worlds/generation/canvas.cpp worlds/generation/placement.cpp
   worlds/generation/biomes.cpp worlds/generation/ecosystem.cpp worlds/generation/patchwork.cpp
+  worlds/generation/habitat.cpp worlds/generation/habitat_terrain.cpp
   worlds/generation/rooms.cpp worlds/generation/sandbox.cpp worlds/generation/scripted.cpp)
 add_library(sim::sim ALIAS sim)
 target_compile_features(sim PUBLIC cxx_std_20)
