@@ -16,7 +16,7 @@
 namespace {
 
 namespace action = sim::agents::action_detail;
-constexpr std::string_view kHabitats[] = {"groves", "valleys", "washes"};
+constexpr std::string_view kHabitats[] = {"groves", "valleys", "washes", "oases"};
 using Stock = std::array<int, 3>;
 
 void check(bool condition, const std::string& message) {
@@ -146,6 +146,33 @@ void check_wash_planting() {
   }
 }
 
+void check_oasis_terrain(sim::Grid g, std::span<const uint8_t> material, uint64_t seed) {
+  sim::Worlds wash(g);
+  sim::generate_world(g, wash.cells(), seed, {.preset = "washes"});
+  const auto plant = sim::material_id("plant"), seedling = sim::material_id("seed"), fruit = sim::material_id("fruit");
+  const auto air = sim::material_id("air");
+  const auto terrain = [=](uint8_t m) { return m == plant || m == seedling || m == fruit ? air : m; };
+  check(std::ranges::equal(material, std::span(wash.cells().material, g.n), std::ranges::equal_to{}, terrain, terrain),
+        "oases changed the wash terrain");
+}
+
+void check_oasis_planting() {
+  const auto g = sim::make_grid(32, 16, 32);
+  const auto plant = sim::material_id("plant"), soil = sim::material_id("soil");
+  sim::Worlds world(g);
+  const auto planted_on_soil = [&](std::string_view name) {
+    int total = 0;
+    for (int seed = 0; seed < 8; ++seed) {
+      sim::generate_world(g, world.cells(), seed, {.preset = name});
+      const auto material = world.cells().material;
+      for (int i = g.nz; i < g.n; ++i) total += material[i] == plant && material[i - g.nz] == soil;
+    }
+    return total;
+  };
+  // Favoring pools with wide banks should shift stands toward soil across the sample.
+  check(planted_on_soil("oases") > planted_on_soil("washes"), "oases did not concentrate plants on fertile banks");
+}
+
 Stock check_world(sim::Grid g, std::string_view name, uint64_t seed) {
   sim::Worlds world(g);
   const auto cells = world.cells();
@@ -159,6 +186,7 @@ Stock check_world(sim::Grid g, std::string_view name, uint64_t seed) {
       throw std::runtime_error("invalid material or boundary at " + std::to_string(i));
     }
   }
+  if (name == "oases") check_oasis_terrain(g, material, seed);
   if (std::min({g.nx, g.ny, g.nz}) < 8) return {};
   const auto counts = stock(material);
   check(std::ranges::all_of(counts, [](int n) { return n > 0; }), "missing vegetation");
@@ -312,10 +340,12 @@ void check_renewal(std::string_view name) {
 
 int main() try {
   check_wash_planting();
+  check_oasis_planting();
   check_grids();
   const int groves = check_variation("groves");
   const int valleys = check_variation("valleys");
   check_variation("washes");
+  check_variation("oases");
   check(valleys > groves, "valleys missing larger rock formations");
   for (auto name : kHabitats) {
     check_replay(name);
