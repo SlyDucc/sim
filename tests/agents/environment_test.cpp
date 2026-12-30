@@ -198,6 +198,26 @@ void test_zero_ticks(bool flow) {
         "wrong inventory or signal row");
 }
 
+void test_last_bite() {
+  const auto g = sim::make_grid(6, 6, 6, 2);
+  Fixture f({g, 1});
+  const int site = g.index(3, 1, 2);
+  f.in.keys[1] = f.in.keys[0];
+  for (int w = 0; w < g.worlds; ++w) {
+    auto body = f.in.bodies.world(w, 1, f.env.body);
+    body.pos[0] = body.pos[2] = 2;
+    body.facing[0] = 0;
+    const auto cells = f.in.cells.world(g, w);
+    cells.material[site] = sim::material_id("fruit");
+    cells.age[site] = 79;
+  }
+  f.interaction[1] = static_cast<uint8_t>(sim::Interaction::Eat);
+  f.run(1);
+  check(f.out.cells.material[site] == sim::material_id("seed"), "uneaten fruit left no seed");
+  check(f.out.cells.material[site + g.n] == f.env.chem.air, "eaten fruit left material behind");
+  check(f.out.bodies.energy[1] > f.out.bodies.energy[0], "agent missed the last bite");
+}
+
 void test_push_pressure() {
   sim::Environment env{sim::make_grid(8, 6, 6, 3), 3};
   env.flow = true;
@@ -300,6 +320,7 @@ void test_dimensions() {
 
 int main() {
   try {
+    test_last_bite();
     test_push_pressure();
     test_rejections();
     test_dimensions();

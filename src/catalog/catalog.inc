@@ -38,7 +38,7 @@ struct CatalogData {
   std::array<uint8_t, 24> conducts = table<uint8_t, 24>(0, {{17, 1}, {18, 1}, {19, 1}});
   std::array<int32_t, 24> charged_into = table<int32_t, 24>(-1, {{17, 18}});
   std::array<int32_t, 24> max_age = table<int32_t, 24>(0, {{12, 150}, {13, 220}, {14, 80}, {15, 25}});
-  std::array<int32_t, 24> age_into = table<int32_t, 24>(-1, {{12, 0}, {13, 15}, {14, 15}, {15, 0}});
+  std::array<int32_t, 24> age_into = table<int32_t, 24>(-1, {{12, 0}, {13, 15}, {14, 12}, {15, 0}});
   std::array<float, 24> odor = table<float, 24>(0.0f, {{2, 0.3f}, {3, 0.5f}, {7, 0.05f}, {9, 0.2f}, {12, 0.1f}, {13,
       0.05f}, {14, 0.3f}, {15, 0.5f}, {23, 0.1f}});
   std::array<float, 24> water_capacity = table<float, 24>(0.0f, {{6, 0.35f}, {7, 0.7f}, {8, 0.85f}, {13, 0.5f}, {15,
@@ -66,10 +66,9 @@ struct CatalogData {
   std::array<float, 1152> temp_hi = table<float, 1152>(kInfinity, {});
   std::array<int8_t, 1152> charged_req = table<int8_t, 1152>(-1, {});
   std::array<int8_t, 1152> burning_req = table<int8_t, 1152>(-1, {});
-  std::array<int32_t, 72> emit_product = table<int32_t, 72>(-1, {{36, 13}, {39, 14}, {42, 12}});
+  std::array<int32_t, 72> emit_product = table<int32_t, 72>(-1, {{36, 13}, {39, 14}});
   std::array<int32_t, 72> emit_dir = table<int32_t, 72>(2, {{36, 3}});
-  std::array<float, 72> emit_chance = table<float, 72>(0.0f, {{36, 0.041609533f}, {39, 0.022248764f}, {42,
-      0.024690088f}});
+  std::array<float, 72> emit_chance = table<float, 72>(0.0f, {{36, 0.041609533f}, {39, 0.022248764f}});
   std::array<int32_t, 72> emit_need = table<int32_t, 72>(-1, {});
   std::array<int32_t, 72> emit_need_below = table<int32_t, 72>(-1, {{36, 7}});
   std::array<float, 72> emit_min_light = table<float, 72>(0.0f, {{36, 0.5f}, {39, 0.5f}, {42, 0.3f}});

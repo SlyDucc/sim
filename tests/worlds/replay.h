@@ -77,6 +77,45 @@ void check_clay_moisture(Run run) {
 }
 
 template <class Run>
+void check_fruit_decay(Run run) {
+  const auto fruit = sim::material_id("fruit"), seed = sim::material_id("seed"), plant = sim::material_id("plant");
+  const auto chem = sim::default_catalog();
+  for (int slot = 0; slot < chem.emits; ++slot) {
+    const int rule = fruit * chem.emits + slot;
+    if (chem.emit_product[rule] != -1 || chem.emit_chance[rule] != 0) {
+      throw std::runtime_error("fruit still has an emission rule");
+    }
+  }
+  const auto g = sim::make_grid(6, 6, 6, 2);
+  sim::Worlds worlds(g, 0);
+  const int ripe = g.index(3, 2, 3), young = g.index(1, 1, 3), below = g.index(3, 1, 3), old = g.index(1, 1, 1);
+  for (int w = 0; w < g.worlds; ++w) {
+    const auto c = worlds.cells().world(g, w);
+    c.material[ripe] = c.material[young] = fruit;
+    c.age[ripe] = 79;
+    c.age[young] = 78;
+    c.material[below] = sim::material_id("soil");
+    c.material[old] = plant;
+    c.age[old] = chem.max_age[plant] - 1;
+  }
+  // Use the same successful germination draw in both worlds to isolate the water requirement.
+  worlds.keys()[1] = worlds.keys()[0];
+  worlds.cells().moisture[below] = 150;
+  run(worlds, sim::Schedule{.count = 1, .ops = {sim::Operation::Life}});
+  for (int w = 0; w < g.worlds; ++w) {
+    const auto c = worlds.cells().world(g, w);
+    if (c.material[young] != fruit || c.age[young] != 79) throw std::runtime_error("fruit decayed too soon");
+    if (c.material[old] != sim::material_id("rot")) throw std::runtime_error("plant did not decay to rot");
+    if (c.material[ripe] != (w == 0 ? plant : seed) || c.age[ripe] != 0) {
+      throw std::runtime_error("wrong fruit decay or germination in world " + std::to_string(w));
+    }
+    const int expected_seeds = w == 0 ? 0 : 1;
+    if (std::count(c.material, c.material + g.n, seed) != expected_seeds) throw std::runtime_error("wrong seed count");
+  }
+  if (worlds.cells().moisture[below] != 132) throw std::runtime_error("germination missed its water cost");
+}
+
+template <class Run>
 void check_charge_ties(Run run, std::string_view expected) {
   const auto g = sim::make_grid(4, 4, 4);
   const int i = g.index(1, 1, 1), j = g.index(2, 1, 1);
@@ -428,6 +467,7 @@ void check_static_pressure(Run run) {
 
 template <class Run>
 void check_worlds(Run run) {
+  check_fruit_decay(run);
   check_charge_ties(run, "metal");
   check_clay_moisture(run);
   check_clay_temperature(run);

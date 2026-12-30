@@ -77,3 +77,7 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
   and their [verification commands](../README.md#verification).
 - Added [C++ terrain examples](../README.md#generate-terrain) and a
   [world generation reference](reference/material-physics.md#world-generation) for presets, callbacks, and GPU uploads.
+
+## 2026-12-29
+
+- Documented [fruit decay and seed growth](reference/material-physics.md#fruit-and-seeds) in the default catalog.
