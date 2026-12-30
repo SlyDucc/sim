@@ -48,9 +48,18 @@ struct Reset {
   std::span<const int32_t> spawn{};     // [worlds, agents, 3], empty selects passable floor sites
 };
 
+// Optional, caller-owned pose and digging work. Start each life with zeros and swap the two arrays after each call.
+inline constexpr int kPoseWidth = 14;
+struct ContinuousMotion {
+  std::span<const float> before{};  // [worlds, agents, kPoseWidth]
+  std::span<float> after{};
+  std::span<const float> effort{};  // [worlds, agents], defaults to full digging effort
+};
+
 struct StepOptions {
   std::span<const int32_t> rate_tick{};  // [worlds], defaults to the world tick
   int rate_residue = -1;                 // Same starting clock requirement as Schedule::residue.
+  ContinuousMotion continuous{};
 };
 
 // Packed storage is optional. Frameworks can bind separately allocated fields directly.

@@ -112,6 +112,24 @@ void run(bool flow, int channels) {
     check(cells.temp[pushed] == start.cells.temp[beyond] && cells.charge[pushed] == -3 && cells.age[pushed] == 47 &&
               cells.material[beyond] == sim::material_id("sand"),
           "CUDA push lost the displaced air parcel");
+
+    const size_t width = 9 * sim::kPoseWidth;
+    Buffer<float> prior(width), updated(width), effort(9);
+    std::vector<float> poses(width), expected_pose(width), amounts(9, 0.625f);
+    for (size_t i = 0; i < 9; ++i) {
+      poses[i * sim::kPoseWidth] = 0.125f;
+      rows[i * sim::kMotionWidth + sim::kTurn] = (i - 4.f) * 0.07f;
+      rows[i * sim::kMotionWidth + sim::kStrafe] = 0.25f;
+      rows[i * sim::kMotionWidth + sim::kForward] = 0.15f;
+    }
+    sim::step(host, start.read(), {rows, kCodes, voices}, sim::bind_state(host, expected), 0, scratch,
+              {.continuous = {poses, expected_pose, amounts}});
+    motion.upload(rows);
+    prior.upload(poses);
+    effort.upload(amounts);
+    sim::step_cuda(env, in.read(), actions, out, 0, work.span(), stream,
+                   {.continuous = {prior.span(), updated.span(), effort.span()}});
+    check(updated.read() == expected_pose && next.read() == expected, "CPU and CUDA continuous steps differ");
     current.upload(before);
   } else {
     auto input = before;

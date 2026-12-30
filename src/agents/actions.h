@@ -290,17 +290,22 @@ SIM_HD inline float signal(const Scene& s, int i, Point p, Command a, float cost
   return s.chem.multiply_add(s.cfg.signal_cost, strength, cost);
 }
 
-SIM_HD inline void resolve(const Scene& s, int i, Command a, uint8_t air) {
+struct FullWork {
+  SIM_HD Outcome operator()(const Scene& s, int i, Interaction action, Point target, Point delta, int site,
+                            uint8_t air) const {
+    return interact(s, i, action, target, delta, site, air);
+  }
+};
+
+template <class Work>
+SIM_HD inline void commit(const Scene& s, int i, Command a, uint8_t air, Point p, int facing, Point delta, bool moved,
+                          float move_cost, const Work& work) {
   const auto& b = s.bodies;
   const bool alive = b.alive[i];
-  const int turn = step(a[kTurn]);
-  const int facing = (static_cast<unsigned>(b.facing[i]) + turn) & 3U;
   const Point start = position(b, i);
-  const Point p = alive ? destination(s, i, start, a, facing) : start;
-  const bool moved = p != start;
   if (alive) {
     b.facing[i] = facing;
-    if (moved) {
+    if (p != start) {
       int32_t* pos = b.pos + 3 * static_cast<size_t>(i);
       pos[0] = p.x;
       pos[1] = p.y;
@@ -310,20 +315,30 @@ SIM_HD inline void resolve(const Scene& s, int i, Command a, uint8_t air) {
   // The reference scatter also adds zero on an inactive action, which normalizes -0.
   add_sound(s, p, moved ? s.cfg.passive_move_sound : 0.0f);
 
-  const Point delta = aim(a, facing);
   const Point target = p + delta;
   const int site = target.clipped(s.grid).index(s.grid);
-  const Outcome result = alive ? interact(s, i, a.interaction, target, delta, site, air) : Outcome{};
+  const Outcome result = alive ? work(s, i, a.interaction, target, delta, site, air) : Outcome{};
   add_sound(s, target, result.digging ? s.cfg.passive_dig_sound : 0.0f);
   b.energy[i] += result.food >= 0 ? s.tables.energy[result.food] : 0.0f;
   b.health[i] += result.food >= 0 ? -s.tables.toxicity[result.food] : 0.0f;
 
-  const float move_cost = (moved ? s.cfg.move_cost : 0.0f) + (turn ? s.cfg.turn_cost : 0.0f);
   const float cost = signal(s, i, p, a, s.cfg.life_cost + move_cost + result.cost);
   if (alive) {
     b.energy[i] -= cost;
     b.grounded[i] = grounded(s, p, i);
   }
+}
+
+SIM_HD inline void resolve(const Scene& s, int i, Command a, uint8_t air) {
+  const auto& b = s.bodies;
+  const bool alive = b.alive[i];
+  const int turn = step(a[kTurn]);
+  const int facing = (static_cast<unsigned>(b.facing[i]) + turn) & 3U;
+  const Point start = position(b, i);
+  const Point p = alive ? destination(s, i, start, a, facing) : start;
+  const bool moved = p != start;
+  const float move_cost = (moved ? s.cfg.move_cost : 0.0f) + (turn ? s.cfg.turn_cost : 0.0f);
+  commit(s, i, a, air, p, facing, aim(a, facing), moved, move_cost, FullWork{});
 }
 
 }  // namespace action_detail

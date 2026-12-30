@@ -88,3 +88,7 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Added [seasonal daylight](reference/material-physics.md#seasonal-daylight) and its effect on growth and age.
   Documented the [agent setting](reference/agent-interface.md#step) and
   [replay input](reference/determinism-and-parity.md#replay-inputs).
+
+## 2026-12-30
+
+- Described [continuous movement](reference/agent-interface.md#continuous-movement), pose arrays, and dig effort.

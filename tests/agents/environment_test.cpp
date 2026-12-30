@@ -1,6 +1,8 @@
+// Check the public environment interface with discrete and continuous commands.
 #include "agents/environment.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -59,6 +61,66 @@ struct Fixture {
     sim::step(env, in.read(), actions(), out, substeps, work, options);
   }
 };
+
+void test_continuous() {
+  Fixture f({sim::make_grid(6, 8, 6), 1});
+  f.in.bodies.pos[0] = f.in.bodies.pos[2] = 1;
+  std::array<float, sim::kPoseWidth> pose{}, after{};
+  sim::StepOptions options{.continuous = {pose, after}};
+  const auto& b = f.out.bodies;
+  f.motion[sim::kForward] = 0.25f;
+  f.run(0, options);
+  check(b.pos[0] == 1 && after[0] == 0.25f && after[3] == 0.25f, "fractional step was rounded");
+  const auto& cfg = f.env.body;
+  const float expected = cfg.initial_energy - (cfg.life_cost + cfg.move_cost / 4);
+  check(b.energy[0] == expected, "wrong fractional cost");
+  pose = after;
+  f.run(0, options);
+  check(b.pos[0] == 2 && after[0] == -0.5f, "lost fractional displacement");
+  f.in.cells.material[f.env.grid.index(2, 1, 1)] = f.env.shell;
+  f.run(0, options);
+  check(b.pos[0] == 1 && after[3] == 0 && after[0] == pose[0], "crossed a blocked face");
+  pose.fill(0);
+  f.motion[sim::kTurn] = 0.5f;
+  f.motion[sim::kForward] = 0.5f;
+  f.run(0, options);
+  check(b.facing[0] == 1 && after[6] == -0.5f && std::abs(after[0] - 0.35355339f) < 1.e-6f &&
+            std::abs(after[0] - after[2]) < 1.e-6f,
+        "turn did not rotate velocity");
+  f.motion[sim::kTurn] = f.motion[sim::kForward] = 0;
+  f.motion[sim::kJump] = 0.25f;
+  f.run(0, options);
+  check(after[1] == 0.25f && !b.grounded[0], "partial jump");
+  pose = after;
+  f.run(0, options);
+  check(after[1] == 0 && b.grounded[0], "did not land");
+  rejects([&] { f.run(0, {.continuous = {pose, pose}}); });
+  rejects([&] { f.run(0, {.continuous = {pose, {}}}); });
+  rejects([&] { f.run(0, {.continuous = {pose, after, pose}}); });
+}
+
+void test_effort() {
+  Fixture f({sim::make_grid(6, 8, 6), 1});
+  f.in.bodies.pos[0] = f.in.bodies.pos[2] = 1;
+  const int target = f.env.grid.index(2, 1, 1);
+  const auto mat = sim::material_id("sand");
+  f.in.cells.material[target] = mat;
+  f.interaction[0] = static_cast<uint8_t>(sim::Interaction::Dig);
+  std::array<float, sim::kPoseWidth> pose{}, after{};
+  float effort = 0.5f;
+  sim::StepOptions options{.continuous = {pose, after, {&effort, 1}}};
+  f.run(0, options);
+  check(after[9] == 0.5f && f.out.cells.dig_progress[target] == 0 && f.out.cells.material[target] == mat,
+        "fractional work broke the material");
+  pose = after;
+  f.motion[sim::kYaw] = 1.f;
+  f.run(0, options);
+  check(after[9] == 0, "kept digging progress after a miss");
+  f.motion[sim::kYaw] = 0.f;
+  f.run(0, options);
+  check(after[9] == 0 && (f.out.cells.dig_progress[target] == 1 || f.out.cells.material[target] != mat),
+        "successive fractional digs did not complete a stroke");
+}
 
 void test_resets(bool flow) {
   sim::Environment env{sim::make_grid(6, 8, 6, 3), 3};
@@ -334,6 +396,8 @@ void test_dimensions() {
 
 int main() {
   try {
+    test_continuous();
+    test_effort();
     test_last_bite();
     test_push_pressure();
     test_rejections();

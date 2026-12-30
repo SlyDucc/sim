@@ -79,7 +79,7 @@ A command with all zeros leaves the agent idle. Gravity and other physical effec
 | `kPitch` | Aim down or up |
 | `kYaw` | Aim left or right relative to the new facing |
 
-Turn, movement, and aim use negative and positive directions for values outside `[-0.33,0.33]`.
+By default, turn, movement, and aim use negative and positive directions for values outside `[-0.33,0.33]`.
 The larger absolute movement value wins. A tie chooses the forward axis.
 A nonzero pitch direction with absolute yaw less than `0.25` aims directly up or down.
 A sound channel activates when its absolute value exceeds `0.2`.
@@ -100,6 +100,36 @@ Light stays at each site. Both sites lose their dig progress.
 
 Unknown codes act as `None`. Success depends on the current state.
 For example, two agents can request the same item. Sim resolves the requests in a seeded order.
+
+### Continuous movement
+
+To use continuous movement, set `StepOptions.continuous` before a call to `step` or `step_cuda`.
+Supply two separate arrays of type `float32` with shape `[W,A,kPoseWidth]`.
+Set each row of `before` to zero at birth. Use the result in `after` as the next input.
+For a replay, keep these arrays with the corresponding frames.
+
+| Columns | Contents |
+| :--- | :--- |
+| 0 to 2 | Position relative to the center of the occupied cell, in x, y, z order |
+| 3 to 5 | Change of position in cells during the action, before physics |
+| 6 | Heading relative to `facing`, in quarter turns |
+| 7 and 8 | Pitch and yaw relative to the body, in quarter turns |
+| 9 | Fraction of a dig stroke on the current target |
+| 10 to 13 | Coordinates and material of that target |
+
+Each turn adds up to one quarter turn. Forward and lateral speeds combine into a velocity of at most one cell per step.
+The velocity changes immediately. Sim checks the cells in the order that the body crosses their faces.
+
+Sim uses the cell at `pos` for occupancy, support, and contact with the environment.
+Movement cost scales with distance. Turn cost scales with the angle.
+
+A positive jump value sets the height in cells. A full jump can climb a step.
+Pitch and yaw aim at a neighboring cell after movement. The interaction codes stay the same.
+
+Optionally supply `effort`, a `float32` array of shape `[W,A]`.
+Each dig uses up to one stroke and costs energy in proportion to the work.
+Consecutive digs at the same site and material add up to a full stroke.
+A change of target or action clears any fraction. Without this array, each dig uses a full stroke.
 
 ## Ownership
 

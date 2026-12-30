@@ -1,6 +1,6 @@
 #pragma once
 
-#include "agents/actions.h"
+#include "agents/continuous.h"
 #include "agents/reset.h"
 
 namespace sim::agents {
@@ -51,9 +51,9 @@ void copy_cells(const Exec& exec, Grid g, ReadCells input, Cells output) {
   });
 }
 
-template <class Exec>
-void act(const Exec& exec, const Environment& env, ReadFrame input, Actions actions, Frame output, int substeps,
-         const Workspace& ws) {
+template <bool Continuous, class Exec>
+void resolve_batch(const Exec& exec, const Environment& env, ReadFrame input, Actions actions, Frame output,
+                   int substeps, const Workspace& ws, continuous::Buffers analog = {}) {
   const auto g = env.grid;
   const auto* motion = actions.motion.data();
   const auto* interaction = actions.interaction.data();
@@ -68,8 +68,12 @@ void act(const Exec& exec, const Environment& env, ReadFrame input, Actions acti
     for (int i = 0; i < env.agents; ++i) copy_body(before, scene.bodies, env.body, i);
     const auto key = input.keys[w];
     const size_t start = static_cast<size_t>(w) * env.agents;
-    apply_actions(scene, motion + start * kMotionWidth, interaction + start, signal + start * env.body.signal_width(),
-                  split(key, 1), scratch + start);
+    if (Continuous) {
+      continuous::apply(scene, motion, interaction, signal, split(key, 1), scratch + start, analog, start);
+    } else {
+      apply_actions(scene, motion + start * kMotionWidth, interaction + start, signal + start * env.body.signal_width(),
+                    split(key, 1), scratch + start);
+    }
     if (phases) phases[w].active = true;
     keys[w] = split(key, 2);
     output.keys[w] = split(key, 0);
@@ -84,11 +88,36 @@ void act(const Exec& exec, const Environment& env, ReadFrame input, Actions acti
 }
 
 template <class Exec>
+void act(const Exec& exec, const Environment& env, ReadFrame input, Actions actions, Frame output, int substeps,
+         const Workspace& ws, continuous::Buffers analog = {}) {
+  if (analog.before) {
+    resolve_batch<true>(exec, env, input, actions, output, substeps, ws, analog);
+  } else {
+    resolve_batch<false>(exec, env, input, actions, output, substeps, ws);
+  }
+}
+
+// Keep the verified settlement kernel identical for both modes. Only fractional poses need a lift correction.
+template <class Exec>
+void update_poses(const Exec& exec, const Environment& env, Frame output, const AgentScratch* scratch, float* poses) {
+  const int count = env.agents;
+  exec.each("settle poses", env.grid.worlds, count, [=] SIM_DEVICE(int w, int i) {
+    const size_t row = static_cast<size_t>(w) * count + i;
+    float& height = poses[row * kPoseWidth + continuous::Y];
+    if (scratch[row].lift) height = 0;
+    if (height > 0) output.bodies.grounded[row] = false;
+  });
+}
+
+template <class Exec>
 void step_batch(const Exec& exec, const Environment& env, ReadFrame input, Actions actions, Frame output, int substeps,
                 std::span<std::byte> workspace, const StepOptions& options) {
   const auto ws = check_step(env, input, actions, output, substeps, workspace, options);
   if (!env.grid.worlds) return;
-  act(exec, env, input, actions, output, substeps, ws);
+  const auto& pose = options.continuous;
+  const continuous::Buffers analog{pose.before.empty() ? nullptr : pose.before.data(), pose.after.data(),
+                                   pose.effort.empty() ? nullptr : pose.effort.data()};
+  act(exec, env, input, actions, output, substeps, ws, analog);
   auto schedule = env.use_pass_rates ? pass_rates_for_ticks(substeps) : Schedule{};
   schedule.ticks = substeps;
   schedule.residue = options.rate_residue;
@@ -102,6 +131,7 @@ void step_batch(const Exec& exec, const Environment& env, ReadFrame input, Actio
     const size_t start = static_cast<size_t>(w) * env.agents;
     settle(world(env, output, w), scratch + start);
   });
+  if (analog.before) update_poses(exec, env, output, scratch, analog.after);
 }
 
 }  // namespace sim::agents
