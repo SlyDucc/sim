@@ -45,6 +45,15 @@ std::vector<int> food_sites(Grid grid, std::span<const uint8_t> material, const 
   return sites;
 }
 
+void check_spawn_count(std::span<const Position> spots, int count) {
+  if (count <= 0) throw std::invalid_argument("agent count must be positive");
+  if (spots.size() < static_cast<size_t>(count)) {
+    throw std::invalid_argument("only " + std::to_string(spots.size()) + " spawn cells for " + std::to_string(count) +
+                                " agents on this grid and seed");
+  }
+  if (spots.size() > std::numeric_limits<int>::max()) throw std::invalid_argument("too many spawn cells");
+}
+
 std::vector<Position> cluster_spawns(std::span<const Position> spots, int count, uint64_t seed) {
   const Position anchor = spots[generation::Draws(seed).integer(static_cast<uint32_t>(spots.size()))];
   std::vector<std::pair<int64_t, size_t>> ranks;
@@ -113,12 +122,7 @@ std::vector<Position> safe_spawn_spots(Grid grid, std::span<const uint8_t> mater
 }
 
 std::vector<Position> choose_spawns(std::span<const Position> spots, int count, bool cluster, uint64_t seed) {
-  if (count <= 0) throw std::invalid_argument("agent count must be positive");
-  if (spots.size() < static_cast<size_t>(count)) {
-    throw std::invalid_argument("only " + std::to_string(spots.size()) + " spawn cells for " + std::to_string(count) +
-                                " agents on this grid and seed");
-  }
-  if (spots.size() > std::numeric_limits<int>::max()) throw std::invalid_argument("too many spawn cells");
+  check_spawn_count(spots, count);
   if (cluster) return cluster_spawns(spots, count, seed);
   if (count == 1) return {spots[spots.size() / 2]};
 
@@ -128,6 +132,26 @@ std::vector<Position> choose_spawns(std::span<const Position> spots, int count, 
   result.reserve(count);
   for (int i = 0; i < count - 1; ++i) result.push_back(spots[static_cast<size_t>(std::nearbyint(i * step))]);
   result.push_back(spots.back());
+  return result;
+}
+
+std::vector<Position> sample_spawns(std::span<const Position> spots, int count, uint64_t seed) {
+  check_spawn_count(spots, count);
+  std::vector<Position> result(spots.begin(), spots.end());
+  // Keep each ground column at the same rank when a plant raises its starting position.
+  const auto column_order = [](const Position& p) { return Position{p[0], p[2], p[1]}; };
+  std::ranges::sort(result, {}, column_order);
+  result.erase(std::unique(result.begin(), result.end()), result.end());
+  check_spawn_count(result, count);
+
+  // Separate the partial Fisher-Yates shuffle from the terrain draws for the same seed.
+  constexpr uint64_t kSpawnSalt = 0x737061776e696e67ULL;
+  generation::Draws draws(seed ^ kSpawnSalt);
+  for (int i = 0; i < count; ++i) {
+    const int j = draws.integer(i, static_cast<int>(result.size()));
+    std::swap(result[i], result[j]);
+  }
+  result.resize(count);
   return result;
 }
 

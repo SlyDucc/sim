@@ -81,3 +81,7 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 ## 2026-12-29
 
 - Documented [fruit decay and seed growth](reference/material-physics.md#fruit-and-seeds) in the default catalog.
+- Added the [groves, valleys, and washes presets](reference/material-physics.md#groves-valleys-and-washes) and
+  [random starting positions](reference/material-physics.md#custom-terrain-and-starting-positions).
+- Explained how the sampling order keeps the same ground columns when plant heights change.
+- Described where plants start near pools without soil in `washes`.

@@ -8,7 +8,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-29T19:32:00Z"
+  at: "2026-12-29T20:44:00Z"
 stale_after: "2027-06-29"
 ---
 
@@ -80,6 +80,9 @@ The [generation tests](../../tests/worlds/generation_test.cpp) run every preset 
 | Preset | Layout and options |
 | :--- | :--- |
 | `ecosystem`, `arid`, `forest`, `highlands`, `wetland` | Single biome. The default is `ecosystem`. |
+| `groves` | Small rock formations and groups of plants around shallow pools |
+| `valleys` | Longer rock ridges with routes around their ends and larger pools |
+| `washes` | The same ridges and pools as `valleys`, with sand and patches of soil over rock |
 | `patchwork` | Set `region_side` to at least 8 cells, default 16. Sim uses all biomes when `region_biomes` is empty. |
 | `flat_forage`, `flat_distractors` | Flat terrain with food |
 | `blank`, `empty` | Both start with air inside bedrock. `empty` adds a soil floor. |
@@ -97,6 +100,22 @@ Only presets in `sim::environment_names()` support `extra_food_density`.
 This option sets the target number of extra food items per interior column. The default is zero.
 The optional `edible` table marks existing food by material ID.
 
+### Groves, valleys, and washes
+
+On a `32 × 16 × 32` grid, each [habitat](../../tests/worlds/habitat_test.cpp) starts with 32 plants, 8 seeds, and 5 fruit.
+These counts exclude extra food. The world seed sets the rock formations, pools, and ages of the initial plants and food.
+Plants near the same pool tend to have similar ages. A strip of dry ground follows the outer shell.
+
+Use the same grid and seed for `valleys` and `washes` to keep the ridges and water in the same locations.
+In `washes`, sand dries faster than soil. Moist sand can support fruit production, but seeds need moist soil to sprout.
+The width of the soil along a pool ranges from zero to three cells.
+Where a pool has no soil, plants tend to start four steps inland.
+Those sites have the same starting priority as sites one step from a pool with soil.
+
+Water moistens nearby soil. The [life pass](#fruit-and-seeds) controls growth and decay after generation.
+Agents can change the future food supply by eating plants or taking fruit before it leaves a seed.
+These three presets leave the starting positions to the caller. The default biomes for `patchwork` stay the same.
+
 ### Custom terrain and starting positions
 
 Sim runs the optional [callback](../../README.md#generate-terrain) after the preset and any extra food placement.
@@ -105,7 +124,15 @@ Both calls set the initial temperatures for the materials.
 
 `WorldLayout::spawn` holds interior `[x,y,z]` positions.
 `WorldLayout::fields` holds named integers, integer lists, position lists, or byte masks in `[X,Z]` order.
-For terrain without positions, use `safe_spawn_spots` and `choose_spawns` on the final materials.
+
+For terrain without positions, call `safe_spawn_spots` on the final materials.
+Use `choose_spawns` to spread agents across the list or start them in a group.
+
+Use `sample_spawns(spots, count, seed)` for a uniform draw without replacement.
+It sorts positions by `x`, then `z`, then `y`, skips duplicates, and returns the selected positions in random agent order.
+If only the height of a start changes, the same seed chooses the same ground columns.
+The seed controls a separate random stream. Supply at least `count` distinct positions and a positive `count`.
+
 To keep the cells during an [agent reset](agent-interface.md#reset), use `ResetMode::UseCells`.
 Pass the positions separately in `Reset::spawn` in `[worlds,agents,3]` order.
 

@@ -11,8 +11,8 @@ namespace sim {
 namespace {
 using Name = std::string_view;
 constexpr Name kBiomes[] = {"arid", "ecosystem", "forest", "highlands", "wetland"};
-constexpr Name kEnvironments[] = {"ecosystem",   "wetland",          "arid",     "forest", "highlands",
-                                  "flat_forage", "flat_distractors", "patchwork"};
+constexpr Name kEnvironments[] = {"ecosystem",        "wetland",   "arid",   "forest",  "highlands", "flat_forage",
+                                  "flat_distractors", "patchwork", "groves", "valleys", "washes"};
 constexpr Name kRooms[] = {"stage2", "stage3", "comm", "building", "step_up"};
 constexpr Name kScripted[] = {"reachable", "depth", "adaptation"};
 constexpr Name kScenes[] = {"empty", "water_cycle", "fire_cycle", "plant_cycle", "support_collapse", "powder_flow"};
@@ -60,6 +60,8 @@ WorldLayout build(WorldCanvas world, const WorldOptions& options) {
     generation::ecosystem(world);
   } else if (name == "patchwork") {
     generation::patchwork(world, options);
+  } else if (name == "groves" || name == "valleys" || name == "washes") {
+    generation::habitat(world, name);
   } else if (contains(kEnvironments, name)) {
     generation::biome(world, name);
   } else if (contains(kScenes, name)) {
