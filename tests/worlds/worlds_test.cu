@@ -17,6 +17,33 @@
 
 namespace {
 
+void check_movement_tiles() {
+  const auto g = sim::make_grid(54, 6, 36, 2);
+  sim::Worlds host(g, 243), copy(g);
+  const auto rock = sim::material_id("rock"), water = sim::material_id("water");
+  for (int w = 0; w < g.worlds; ++w) {
+    auto c = host.cells().world(g, w);
+    for (int x = 1; x + 1 < g.nx; ++x) {
+      for (int z = 1; z + 1 < g.nz; ++z) {
+        if ((x + 3 * z + w) % 17) c.material[g.index(x, 1, z)] = rock;
+        if ((2 * x + z + w) % 5 == 0) c.material[g.index(x, 2, z)] = water;
+        if ((x + z + w) % 4) c.material[g.index(x, 4, z)] = rock;
+      }
+    }
+  }
+  sim::DeviceWorlds device(host, cudaStreamPerThread);
+  for (auto op : {sim::Operation::Move, sim::Operation::Support, sim::Operation::Move}) {
+    const sim::Schedule plan{.direct = true, .count = 1, .ops = {op}};
+    host.advance(plan);
+    device.advance(plan);
+    device.download(copy);
+    for (int w = 0; w < g.worlds; ++w) {
+      if (replay::digest(host, w) != replay::digest(copy, w))
+        throw std::runtime_error("Tiled movement differs from CPU");
+    }
+  }
+}
+
 void check_generated_batch() {
   constexpr std::string_view kHabitats[] = {"groves", "valleys", "washes"};
   const auto grid = sim::make_grid(16, 10, 16, 2 + std::size(kHabitats));
@@ -262,6 +289,7 @@ int main() {
     });
     replay::check_reserved_flow(run_reserved_flow);
     check_generated_batch();
+    check_movement_tiles();
     check_direct_passes();
     check_pressure(sim::make_grid(4, 4, 4, 3), 4);
     check_pressure(sim::make_grid(16, 10, 16, 3), 5);
