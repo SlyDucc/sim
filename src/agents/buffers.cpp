@@ -174,6 +174,7 @@ void agents::check_environment(const Environment& env) {
   const auto& c = env.chem;
   const auto& b = env.body;
   workspace_bytes(g, c.kinds, env.flow);
+  require(env.season_ticks >= 0, "negative season length");
   require(c.air >= 0 && c.air < c.kinds && c.slots >= 1 && c.slots <= 2 && c.emits >= 1 && c.emits <= 3,
           "invalid catalog dimensions");
   constexpr int kLimit = std::numeric_limits<int>::max();

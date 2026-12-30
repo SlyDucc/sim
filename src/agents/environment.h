@@ -21,6 +21,7 @@ struct Environment {
   Chemistry chem = default_catalog();
   BodyTables tables = default_body_tables();
   int shell = material_id("bedrock");
+  int season_ticks = 0;  // Physics ticks per full daylight cycle. Zero keeps the sky constant.
 };
 
 template <bool ReadOnly>

@@ -92,6 +92,7 @@ void step_batch(const Exec& exec, const Environment& env, ReadFrame input, Actio
   auto schedule = env.use_pass_rates ? pass_rates_for_ticks(substeps) : Schedule{};
   schedule.ticks = substeps;
   schedule.residue = options.rate_residue;
+  schedule.season_ticks = env.season_ticks;
   if (env.flow) schedule.ops[0] = Operation::Flow;
   const auto* rate_tick = options.rate_tick.empty() ? nullptr : options.rate_tick.data();
   exec.run(Batch{env.grid, output.cells, env.chem, ws.physics_keys, input.tick, rate_tick}, schedule, ws.physics);

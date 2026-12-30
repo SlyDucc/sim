@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 
+#include "biology/season.h"
 #include "simulation/physics.h"
 #include "simulation/random.h"
 
@@ -104,7 +105,8 @@ struct Drain {
   uint8_t amount[3];
 };
 
-SIM_HD inline uint8_t age_cell(const Cells& c, const Chemistry& chem, int i, int m) {
+SIM_HD inline uint8_t age_cell(const Cells& c, const Chemistry& chem, int i, int m, float daylight) {
+  if (dormant(chem, m, daylight)) return c.material[i];
   if (c.age[i] < 255) ++c.age[i];
   if (chem.max_age[m] > 0 && c.age[i] >= chem.max_age[m] && chem.age_into[m] >= 0) {
     c.age[i] = c.burn[i] = 0;
@@ -121,28 +123,30 @@ SIM_HD inline int edge(Grid g, int i, int face) {
 }  // namespace ecology
 
 template <class Exec>
-void advance_age(const Exec& exec, Pass p) {
+void advance_age(const Exec& exec, Pass p, ecology::Season season) {
   const auto g = p.grid;
   exec.each("advance age", g.worlds, g.n, [=] SIM_DEVICE(int w, int i) {
     if (!p.active(w)) return;
     const auto c = p.cells.world(g, w);
-    c.material[i] = ecology::age_cell(c, p.chem, i, p.chem.id(c.material[i]));
+    const float daylight = season.daylight(w, g.x(i), g.nx);
+    c.material[i] = ecology::age_cell(c, p.chem, i, p.chem.id(c.material[i]), daylight);
   });
 }
 
 template <bool FullLife, class Exec>
-void life_columns(const Exec& exec, Pass p) {
+void life_columns(const Exec& exec, Pass p, ecology::Season season) {
   const auto g = p.grid;
   auto* aged = p.scratch.get<uint8_t>(0);
   exec.each("life columns", g.worlds, g.nx * g.nz, [=] SIM_DEVICE(int w, int column) {
     if (!p.active(w)) return;
     const auto c = p.cells.world(g, w);
     const auto& chem = p.chem;
+    const float daylight = season.daylight(w, column / g.nz, g.nx);
     float light = 1.f, prefix = 1.f, window = 1.f;
     for (int y = g.ny - 1; y >= 0; --y) {
       const int i = g.index(column / g.nz, y, column % g.nz);
       const int m = chem.id(c.material[i]);
-      c.light[i] = to_bf16(light);
+      c.light[i] = to_bf16(light * daylight);
       const int depth = g.ny - 1 - y;
       if (depth > 0 && y > 0) {
         window *= chem.transparency[m];
@@ -156,7 +160,7 @@ void life_columns(const Exec& exec, Pass p) {
           window = 1.f;
         }
       }
-      if (FullLife) aged[w * g.n + i] = ecology::age_cell(c, chem, i, m);
+      if (FullLife) aged[w * g.n + i] = ecology::age_cell(c, chem, i, m, daylight);
     }
   });
 }
@@ -220,8 +224,8 @@ void apply_emits(const Exec& exec, Pass p) {
 }
 
 template <class Exec>
-void life(const Exec& exec, Pass p) {
-  life_columns<true>(exec, p);
+void life(const Exec& exec, Pass p, ecology::Season season = {}) {
+  life_columns<true>(exec, p, season);
   apply_emits<true>(exec, p);
 }
 

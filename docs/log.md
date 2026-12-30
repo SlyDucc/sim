@@ -85,3 +85,6 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
   [random starting positions](reference/material-physics.md#custom-terrain-and-starting-positions).
 - Explained how the sampling order keeps the same ground columns when plant heights change.
 - Described where plants start near pools without soil in `washes`.
+- Added [seasonal daylight](reference/material-physics.md#seasonal-daylight) and its effect on growth and age.
+  Documented the [agent setting](reference/agent-interface.md#step) and
+  [replay input](reference/determinism-and-parity.md#replay-inputs).

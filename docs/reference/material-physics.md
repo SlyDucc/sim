@@ -176,6 +176,36 @@ The new seed starts at age zero and can sprout during that pass if conditions al
 An [agent that eats the fruit](agent-interface.md#step) before the pass leaves no seed.
 For an older [replay](determinism-and-parity.md#replay-inputs), keep the original catalog.
 
+## Seasonal daylight
+
+Set `Schedule::season_ticks` to the number of physics ticks in a year.
+Use `Environment::season_ticks` for [agent steps](agent-interface.md#step).
+Zero keeps the usual constant daylight. Sim rejects negative values.
+For example, use 960 for a year of 960 steps at one tick per step.
+Use a period longer than the interval between growth passes so each region sees different seasons.
+
+With a positive period, a band of low daylight moves in the direction of increasing `x`.
+It crosses the full width once a year. The world tick sets the season independently of the pass rates.
+The `Light` and `Life` passes apply local daylight at the top of each column before material blocks the light.
+Generation and reset keep their usual initial fields.
+
+The [daylight calculation](../../src/biology/season.h) divides the year into 512 parts.
+Read the world tick as an unsigned 32-bit integer `t` and use integer division.
+
+1. Calculate the time as `512 * (t % season_ticks) / season_ticks` and the position as `512 * x / nx`.
+2. Let `d` be the shorter distance between them on the 512-part circle.
+3. The fraction of full daylight is `min(1, 0.25 + d / 256.0)`.
+
+In the default catalog, seeds and plants need at least half light to grow.
+With less than half daylight, they also stop aging until the daylight returns.
+Shade from other materials can block growth throughout the year. Shade alone never stops aging.
+Fruit still decays to seed at age 80. Seasons add no materials and do not replace lost plants.
+
+For custom catalogs, a material with an age limit needs at least one active emission rule to pause aging.
+Daylight must be less than full and less than the light requirement of every active rule for that material.
+A rule is active if it has a product and a positive chance.
+The [season tests](../../tests/biology/seasons.h) check the light threshold, age changes and return of growth.
+
 ## Movement
 
 Use `Batch::reserved` to hold parcels in place during `Move`, `Powder`, `Diffuse`, and `Flow`.

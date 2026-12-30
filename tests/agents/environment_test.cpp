@@ -291,6 +291,20 @@ void test_rejections() {
   rejects([&] { sim::state_bytes(env); });
 }
 
+void test_season_clock() {
+  const auto grid = sim::make_grid(16, 8, 8, 2);
+  Fixture f({.grid = grid, .agents = 1, .season_ticks = 512});
+  f.in.tick[0] = 128;
+  f.in.tick[1] = 384;
+  constexpr int32_t kRates[] = {0, 0};
+  f.run(1, {.rate_tick = kRates});
+  const int i = grid.index(4, 2, 1);
+  check(sim::from_bf16(f.out.cells.light[i]) == 0.25f && sim::from_bf16(f.out.cells.light[i + grid.n]) == 1.f,
+        "the pass-rate clock replaced the world clock in the seasonal schedule");
+  f.env.season_ticks = -1;
+  rejects([&] { f.run(1); });
+}
+
 void test_dimensions() {
   constexpr int kLimit = std::numeric_limits<int>::max();
   sim::Environment env{sim::make_grid(4, 4, 4), 2};
@@ -324,6 +338,7 @@ int main() {
     test_push_pressure();
     test_rejections();
     test_dimensions();
+    test_season_clock();
     for (const bool flow : {false, true}) {
       test_resets(flow);
       test_zero_ticks(flow);

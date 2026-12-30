@@ -36,6 +36,7 @@ bool validation() {
   return rejects([] { sim::make_grid(3, 4, 4); }) && rejects([] { sim::make_grid(4, 4, 4, -1); }) &&
          rejects([] { sim::make_grid(8, 8, 8, std::numeric_limits<int>::max()); }) &&
          rejects([] { sim::material_id("unknown"); }) && rejects([&] { worlds.advance(invalid); }) &&
+         rejects([&] { worlds.advance({.season_ticks = -1}); }) &&
          rejects([&] { sim::run_ticks(batch, {}, space.first(size - 1)); }) &&
          rejects([&] { sim::run_ticks(batch, {}, space.subspan(1)); });
 }

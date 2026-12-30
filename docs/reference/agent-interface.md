@@ -152,6 +152,10 @@ Zero ticks still give one action and body update. The caller swaps the frames fo
 The optional `StepOptions` sets the pass schedule clock and residue.
 See [worlds and schedules](material-physics.md) for pass rates.
 
+Set `Environment::season_ticks` to the number of physics ticks in a full
+[daylight cycle](material-physics.md#seasonal-daylight). The default is zero for constant daylight.
+The cycle follows each world's tick. A reset with `BodiesOnly` keeps the current season.
+
 ## Verification scope
 
 The [physics invariants](physics-verification.md) define which changes each pass permits.
