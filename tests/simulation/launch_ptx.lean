@@ -33,6 +33,20 @@ private def parameter (code : Array Row) (arg : String) : IO String := do
     | throw (IO.userError s!"missing launch argument {arg}")
   return reg
 
+-- Grid.ny is the second 32-bit word of Pass.grid (launch_layout.cu). NVCC can load it alongside Grid.nx.
+private def gridHeight (code : Array Row) : Option String := do
+  let heights := code.filterMap fun row =>
+    match row with
+    | ["ld.param.u32", reg, "[K_param_0+4]"] => some reg
+    | ["ld.param.v2.u32", _, reg, "[K_param_0]"] => some reg
+    | _ => none
+  let #[height] := heights | none
+  return height
+
+#guard gridHeight #[["ld.param.u32", "%r6", "[K_param_0+4]"]] == some "%r6"
+#guard gridHeight #[["ld.param.v2.u32", "%r7", "%r8", "[K_param_0]"]] == some "%r8"
+#guard gridHeight #[["ld.param.v2.u32", "%r7", "%r8", "[K_param_0+8]"]] == none
+
 private def start (code : Array Row) : IO Nat := do
   let mut first := 0
   for row in code do
@@ -111,7 +125,8 @@ private def cooperative (name : String) (code : Array Row) : IO Unit := do
     let params := code.extract 0 first
     let x ← parameter params (arg ++ "+16")
     let z ← parameter params (arg ++ "+20")
-    let height ← if downhill then some <$> parameter params "0+4" else pure none
+    let height := if downhill then gridHeight params else none
+    if downhill && height.isNone then throw (IO.userError "missing or ambiguous grid height")
     IO.println s!"def {name}Tiles : List Row := {repr body.toList}"
     let h := if downhill then "h" else "1"
     let vars := if downhill then "b x z h" else "b x z"

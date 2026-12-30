@@ -7,9 +7,52 @@
 #include <iostream>
 #include <vector>
 
+#include "movement/tiles.h"
 #include "simulation/advance.h"
 
 namespace {
+
+bool check_tile_coverage(int nx, int nz, int reach) {
+  const sim::movement::PlaneTiles tiles(nx, nz, reach);
+  std::vector<int> writers(static_cast<size_t>(nx) * nz);
+  for (int tile = 0; tile < tiles.count(); ++tile) {
+    for (int row = 0; row < tiles.size_x; ++row) {
+      for (int col = 0; col < tiles.size_z; ++col) {
+        const auto [x, z, owned] = tiles.site(tile, row, col);
+        if (x < 0 || z < 0) return false;
+        if (!owned || x >= nx || z >= nz) continue;
+        if (row < std::min(x, reach) || tiles.size_x - row - 1 < std::min(nx - x - 1, reach) ||
+            col < std::min(z, reach) || tiles.size_z - col - 1 < std::min(nz - z - 1, reach)) {
+          return false;
+        }
+        ++writers[x * nz + z];
+      }
+    }
+  }
+  return std::ranges::all_of(writers, [](int n) { return n == 1; });
+}
+
+bool check_movement_tiles() {
+  using sim::movement::kDropReach;
+  using sim::movement::kSupportReach;
+  using sim::movement::PlaneTiles;
+  for (int side : {4, 16, 32, 34, 48, 54, 64, 66, 128}) {
+    for (int other : {16, 32, 34, 66, 128}) {
+      for (int reach : {kDropReach, kSupportReach}) {
+        if (!check_tile_coverage(side, other, reach)) {
+          std::cerr << "Incomplete or overlapping tile coverage at " << side << 'x' << other << ", reach " << reach
+                    << '\n';
+          return false;
+        }
+      }
+    }
+  }
+  if (PlaneTiles(64, 64, kDropReach).count() != 9 || PlaneTiles(128, 128, kDropReach).count() != 49) {
+    std::cerr << "Downhill tiles reserve space outside the world\n";
+    return false;
+  }
+  return true;
+}
 
 struct Serial {
   template <class Fn>
@@ -58,6 +101,7 @@ bool check_full_catalog(sim::Pass pass) {
 }  // namespace
 
 int main() {
+  if (!check_movement_tiles()) return 1;
   // Expected changes from the JAX reference, CPU JAX 0.12.1, seed 44 and phase 0.
   constexpr int kSize = 14 * 36 * 8;
   const sim::Grid grid{14, 36, 8, kSize, 1};
