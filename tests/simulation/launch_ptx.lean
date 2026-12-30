@@ -237,7 +237,7 @@ private def readFile (path group : String) (expected : Nat) (localKernels : List
 def main (args : List String) : IO Unit := do
   let [env, sim, movement, worlds] := args | throw (IO.userError "expected all four CUDA translation units")
   IO.println "import LaunchPTX\nopen Sim.Launch"
-  readFile env "agent" 6 []
+  readFile env "agent" 8 []
   readFile sim "sim" 46 [("15pressure_kernel", "pressure"), ("17pipe_cycle_kernel", "pipes")]
   readFile movement "move" 0 [("15downhill_kernel", "downhill"), ("14support_kernel", "support"),
     ("20support_apply_kernel", "deferred")]

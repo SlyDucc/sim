@@ -92,3 +92,5 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 ## 2026-12-30
 
 - Described [continuous movement](reference/agent-interface.md#continuous-movement), pose arrays, and dig effort.
+- Updated the [CUDA launch checks](reference/physics-verification.md#cuda-kernel-entries) for the two movement paths
+  and the pose update.

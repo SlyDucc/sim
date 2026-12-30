@@ -119,13 +119,13 @@ Otherwise it numbers items across all worlds. With a single world the kernel alw
 Lean proves that each valid world and item has exactly one thread in the model.
 It also proves that the unsigned thread index cannot wrap, including in a partial block.
 
-The [CUDA check](../../scripts/check_launch_ptx.sh) reads all 58 kernel entries from four SM 120 release files.
+The [CUDA check](../../scripts/check_launch_ptx.sh) reads all 60 kernel entries from four SM 120 release files.
 The [extractor](../../tests/simulation/launch_ptx.lean) checks the arguments, registers and branch targets.
-Lean [interprets the selected instructions](../../proofs/LaunchPTX.lean) and checks 115 equations.
+Lean [interprets the selected instructions](../../proofs/LaunchPTX.lean) and checks 119 equations.
 
 | Entries | Checks on compiled PTX |
 | :--- | :--- |
-| 46 shared simulation passes and 6 agent passes | Thread index, bounds check and choice of layout |
+| 46 shared simulation passes and 8 agent passes | Thread index, bounds check and choice of layout |
 | Pipe search | Thread index and world limit |
 | Clock update | Thread index, world limit, byte offset and addition modulo `2^32` |
 | Pressure | Active flag for the world that owns the block |
