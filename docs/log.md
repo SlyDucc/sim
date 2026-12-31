@@ -94,3 +94,8 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Described [continuous movement](reference/agent-interface.md#continuous-movement), pose arrays, and dig effort.
 - Updated the [CUDA launch checks](reference/physics-verification.md#cuda-kernel-entries) for the two movement paths
   and the pose update.
+
+## 2026-12-31
+
+- Described [capsule contacts](reference/agent-interface.md#continuous-movement), reach, and clearance.
+- Added the movement setting to the [replay inputs](reference/determinism-and-parity.md#agent-precision).

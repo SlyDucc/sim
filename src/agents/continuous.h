@@ -2,7 +2,7 @@
 #pragma once
 
 #include "agents/actions.h"
-#include "agents/environment.h"
+#include "agents/capsule.h"
 
 namespace sim::agents::continuous {
 using action_detail::Command;
@@ -20,13 +20,22 @@ using action_detail::passable;
 using action_detail::Point;
 using action_detail::position;
 
-enum Field : uint8_t { X, Y, Z, Vx, Vy, Vz, Heading, Pitch, Yaw, Work, SiteX, SiteY, SiteZ, Kind };
-static_assert(Kind + 1 == kPoseWidth);
-
 struct Buffers {
   const float* before{};
   float* after{};
   const float* effort{};
+  bool legacy_cells = false;
+
+  SIM_HD float* world(size_t start) const { return legacy_cells || !before ? nullptr : after + start * kPoseWidth; }
+
+  // A later actor sees the positions already committed this step, and the others at their previous poses.
+  SIM_HD void begin(size_t start, int count) const {
+    if (!world(start)) return;
+    for (int i = 0; i < count; ++i) {
+      const size_t row = (start + i) * kPoseWidth;
+      for (int j = X; j <= Z; ++j) after[row + j] = offset(before[row + j]);
+    }
+  }
 };
 
 struct Rotation {
@@ -44,15 +53,19 @@ SIM_HD inline Rotation rotation(int axis, float quarters) {
   return {u * d.x - v * d.z, v * d.x + u * d.z};
 }
 
-SIM_HD inline float offset(float value) { return fmaxf(-0.5f, fminf(0.49999994f, control(value))); }
-
 SIM_HD inline int cell(float value) { return value < -0.5f ? -1 : value >= 0.5f ? 1 : 0; }
 
-// Project from the body's actual position to the first ring of neighboring cells.
-SIM_HD inline Point aim(const float* pose, int facing) {
+// Reach from the side or hemisphere, whichever the aim ray exits first.
+SIM_HD inline Point aim(const float* pose, int facing, bool legacy_cells = false) {
   const auto yaw = rotation(facing, pose[Heading] + pose[Yaw]);
   const auto pitch = rotation(0, pose[Pitch]);
   const float dx = yaw.x * pitch.x, dz = yaw.z * pitch.x, dy = pitch.z;
+  if (!legacy_cells) {
+    const float surface = capsule::surface(fabsf(pitch.x), fabsf(dy));
+    const float reach = surface + (1.f - kBodyRadius);
+    const float center = pose[Y] + (kBodyHeight - 1.f) * 0.5f;
+    return {cell(pose[X] + dx * reach), cell(center + dy * reach), cell(pose[Z] + dz * reach)};
+  }
   const float reach = 1.f / fmaxf(fabsf(dx), fmaxf(fabsf(dy), fabsf(dz)));
   return {cell(pose[X] + dx * reach), cell(pose[Y] + dy * reach), cell(pose[Z] + dz * reach)};
 }
@@ -96,7 +109,7 @@ SIM_HD inline Point fall(const Scene& s, int i, Point p, float* pose) {
   return p;
 }
 
-SIM_HD inline Point travel(const Scene& s, int i, Point p, Command a, int facing, float* pose) {
+SIM_HD inline Point legacy_travel(const Scene& s, int i, Point p, Command a, int facing, float* pose) {
   if (pose[Y] > 0 || !grounded(s, p, i)) return fall(s, i, p, pose);
   pose[Y] = 0;
   const auto dir = rotation(facing, pose[Heading]);
@@ -114,13 +127,24 @@ SIM_HD inline Point travel(const Scene& s, int i, Point p, Command a, int facing
   return walk(s, i, p, x, z, pose);
 }
 
+SIM_HD inline Point travel(const Scene& s, int i, Point p, Command a, int facing, float* pose, const float* world) {
+  if (!world) return legacy_travel(s, i, p, a, facing, pose);
+  const auto dir = rotation(facing, pose[Heading]);
+  const float f = a[kForward], r = a[kStrafe];
+  const float scale = fmaxf(1.f, sqrtf(f * f + r * r));
+  const capsule::Vector speed{(dir.x * f - dir.z * r) / scale, (dir.z * f + dir.x * r) / scale};
+  capsule::Body body{{pose[X], pose[Z]}, pose[Y]};
+  capsule::Space{s, world, p, i}.move(body, speed, a[kJump]);
+  return capsule::store(p, body, pose);
+}
+
 struct Plan {
   Point end, delta;
   int facing;
   float distance, turn;
 };
 
-SIM_HD inline Plan prepare(const Scene& s, int i, Command a, const float* prev, float* pose) {
+SIM_HD inline Plan prepare(const Scene& s, int i, Command a, const float* prev, float* pose, const float* world) {
   const Point start = position(s.bodies, i);
   int facing = static_cast<unsigned>(s.bodies.facing[i]) & 3U;
   if (!s.bodies.alive[i]) {
@@ -135,22 +159,26 @@ SIM_HD inline Plan prepare(const Scene& s, int i, Command a, const float* prev, 
   pose[Pitch] = a[kPitch];
   for (int j = Work; j < kPoseWidth; ++j) pose[j] = 0;
   for (int j = X; j <= Z; ++j) pose[j] = offset(prev[j]);
-  const auto p = travel(s, i, start, a, facing, pose);
+  const auto p = travel(s, i, start, a, facing, pose, world);
   const float dx = pose[Vx] = (p.x - start.x) + (pose[X] - offset(prev[X]));
   const float dy = pose[Vy] = (p.y - start.y) + (pose[Y] - offset(prev[Y]));
   const float dz = pose[Vz] = (p.z - start.z) + (pose[Z] - offset(prev[Z]));
   // A full-height step up an obstacle has the same cost as an ordinary climb.
   const float distance = fmaxf(sqrtf(dx * dx + dz * dz), fabsf(dy));
-  return {p, aim(pose, facing), facing, distance, fabsf(a[kTurn])};
+  return {p, aim(pose, facing, !world), facing, distance, fabsf(a[kTurn])};
 }
 
 struct Effort {
   const float* prev;
   float* pose;
   float fraction;
+  const float* world;
 
   SIM_HD Outcome operator()(const Scene& s, int i, Interaction action, Point p, Point delta, int site,
                             uint8_t air) const {
+    if (world && (action == Interaction::Place || action == Interaction::Push)) {
+      if (capsule::occupied(s, world, action == Interaction::Place ? p : p + delta)) return {};
+    }
     if (action != Interaction::Dig) return interact(s, i, action, p, delta, site, air);
     const int mat = s.chem.id(s.cells.material[site]);
     if (!p.inside(s.grid) || occupied(s, p, i) || s.chem.empty[mat] || s.tables.hardness[mat] > s.cfg.dig_strength) {
@@ -177,20 +205,22 @@ struct Effort {
 SIM_HD inline void execute(const Scene& s, int i, Command a, uint8_t air, const Plan& plan, Effort work) {
   const float cost = s.cfg.move_cost * plan.distance + s.cfg.turn_cost * plan.turn;
   commit(s, i, a, air, plan.end, plan.facing, plan.delta, plan.distance > 0, cost, work);
-  if (s.bodies.alive[i] && work.pose[Y] > 0) s.bodies.grounded[i] = false;
+  if (!work.world && s.bodies.alive[i] && work.pose[Y] > 0) s.bodies.grounded[i] = false;
 }
 
 SIM_HD inline void apply(const Scene& scene, const float* motion, const uint8_t* codes, const float* signals, Key key,
                          AgentScratch* scratch, Buffers buffers, size_t start) {
   draw_order(scratch, scene.agents, key);
+  buffers.begin(start, scene.agents);
   for (int rank = 0; rank < scene.agents; ++rank) {
     const int i = scratch[rank].order;
     const size_t row = start + i;
     const Command a{motion + row * kMotionWidth, interaction(codes[row]), signals + row * scene.cfg.signal_width()};
     const Effort work{buffers.before + row * kPoseWidth, buffers.after + row * kPoseWidth,
-                      buffers.effort ? buffers.effort[row] : 1.f};
-    const auto plan = prepare(scene, i, a, work.prev, work.pose);
+                      buffers.effort ? buffers.effort[row] : 1.f, buffers.world(start)};
+    const auto plan = prepare(scene, i, a, work.prev, work.pose, work.world);
     execute(scene, i, a, scene.chem.air, plan, work);
   }
+  if (buffers.world(start)) capsule::refresh_support(scene, buffers.world(start));
 }
 }  // namespace sim::agents::continuous

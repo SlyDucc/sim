@@ -9,8 +9,8 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-26T21:09:04Z"
-stale_after: "2027-06-26"
+  at: "2026-12-31T00:49:00Z"
+stale_after: "2027-06-30"
 ---
 
 # Agent interface
@@ -110,21 +110,36 @@ For a replay, keep these arrays with the corresponding frames.
 
 | Columns | Contents |
 | :--- | :--- |
-| 0 to 2 | Position relative to the center of the occupied cell, in x, y, z order |
+| 0 to 2 | Position offsets from the reference cell, in x, y, z order |
 | 3 to 5 | Change of position in cells during the action, before physics |
 | 6 | Heading relative to `facing`, in quarter turns |
 | 7 and 8 | Pitch and yaw relative to the body, in quarter turns |
 | 9 | Fraction of a dig stroke on the current target |
 | 10 to 13 | Coordinates and material of that target |
 
+Each continuous body is an upright capsule with a radius of 0.35 cells.
+Its total height is 0.9 cells, including both rounded ends.
+
+The straight section is 0.2 cells high.
+Add the x and z offsets to the horizontal center of the cell at `pos`.
+Add the y offset to the bottom of the cell to find the lowest point of the body.
+
 Each turn adds up to one quarter turn. Forward and lateral speeds combine into a velocity of at most one cell per step.
-The velocity changes immediately. Sim checks the cells in the order that the body crosses their faces.
+Sim checks the full path against solid cells, the boundary, and other live bodies.
+The body can slide along a wall. The rounded bottom can rest on a ledge or on another body.
 
-Sim uses the cell at `pos` for occupancy, support, and contact with the environment.
-Movement cost scales with distance. Turn cost scales with the angle.
+Movement cost scales with the actual displacement. Turn cost scales with the angle.
 
-A positive jump value sets the height in cells. A full jump can climb a step.
-Pitch and yaw aim at a neighboring cell after movement. The interaction codes stay the same.
+A positive jump value sets the height in cells. A full jump can climb a step if there is clearance.
+After movement, pitch and yaw direct a ray from the center of the capsule.
+The ray extends 0.65 cells beyond the surface. Placement and pushing cannot put material inside a live body.
+
+If a material moves into a body, Sim first adjusts its position within the cell.
+If necessary, Sim then tries to lift the body by up to one cell. A trapped body takes crush damage.
+Sim uses the reference cell for temperature and oxygen.
+
+For an older continuous recording that used cell occupancy, set `continuous.legacy_cells` to `true`.
+Without pose arrays, Sim uses the discrete commands.
 
 Optionally supply `effort`, a `float32` array of shape `[W,A]`.
 Each dig uses up to one stroke and costs energy in proportion to the work.

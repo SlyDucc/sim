@@ -1,3 +1,4 @@
+// Compare CPU and CUDA resets, actions, contacts and settlement on the same input frames.
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -46,6 +47,38 @@ void check_batch(int worlds) {
   const sim::Actions actions{motion.span(), interactions.span(), signal.span()};
   sim::step_cuda(env, in.read(), actions, sim::bind_state(env, next.span()), 0, work.span(), stream);
   check(next.read() == expected, "device action or settlement missed a world");
+}
+
+void check_capsules() {
+  const auto stream = cudaStreamPerThread;
+  sim::Environment host{sim::make_grid(8, 6, 6), 3};
+  const auto size = sim::state_bytes(host);
+  std::vector<std::byte> input(size), expected(size), scratch(sim::environment_bytes(host));
+  auto start = sim::bind_state(host, input);
+  sim::reset(host, start, {}, scratch);
+  const int32_t positions[]{2, 1, 2, 2, 2, 2, 5, 2, 3};
+  std::copy_n(positions, 9, start.bodies.pos);
+  start.cells.material[host.grid.index(6, 1, 3)] = host.shell;
+  std::vector<float> pose(3 * sim::kPoseWidth), result(pose.size()), rows(3 * sim::kMotionWidth), voices(3);
+  std::vector<uint8_t> codes(3);
+  pose[sim::kPoseWidth] = 0.4f;
+  pose[2 * sim::kPoseWidth] = 0.2f;
+  sim::step(host, start.read(), {rows, codes, voices}, sim::bind_state(host, expected), 0, scratch,
+            {.continuous = {pose, result}});
+  check(result[sim::kPoseWidth + 1] < 0 && result[2 * sim::kPoseWidth + 1] < 0, "expected two curved contacts");
+  Buffer<std::byte> catalog(sim::device_catalog_bytes(host)), current(size), next(size), work(scratch.size());
+  const auto env = sim::upload_catalog(host, catalog.span(), stream);
+  Buffer<float> before(pose.size()), after(pose.size()), motion(rows.size()), signal(voices.size());
+  Buffer<uint8_t> interactions(codes.size());
+  before.upload(pose);
+  current.upload(input);
+  motion.upload(rows);
+  signal.upload(voices);
+  interactions.upload(codes);
+  sim::step_cuda(env, sim::bind_state(env, current.span()).read(), {motion.span(), interactions.span(), signal.span()},
+                 sim::bind_state(env, next.span()), 0, work.span(), stream,
+                 {.continuous = {before.span(), after.span()}});
+  check(next.read() == expected && after.read() == result, "CPU and CUDA capsule contacts differ");
 }
 
 void run(bool flow, int channels) {
@@ -195,6 +228,7 @@ void run(bool flow, int channels) {
 int main() {
   try {
     for (int worlds : {1, 128, 129}) check_batch(worlds);
+    check_capsules();
     run(false, 0);
     run(false, 3);
     run(true, 3);

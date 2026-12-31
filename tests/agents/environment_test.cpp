@@ -78,8 +78,11 @@ void test_continuous() {
   f.run(0, options);
   check(b.pos[0] == 2 && after[0] == -0.5f, "lost fractional displacement");
   f.in.cells.material[f.env.grid.index(2, 1, 1)] = f.env.shell;
+  options.continuous.legacy_cells = true;
   f.run(0, options);
-  check(b.pos[0] == 1 && after[3] == 0 && after[0] == pose[0], "crossed a blocked face");
+  check(b.pos[0] == 1 && after[3] == 0 && after[0] == pose[0], "legacy replay crossed a blocked face");
+  options.continuous.legacy_cells = false;
+  f.in.cells.material[f.env.grid.index(2, 1, 1)] = f.env.chem.air;
   pose.fill(0);
   f.motion[sim::kTurn] = 0.5f;
   f.motion[sim::kForward] = 0.5f;

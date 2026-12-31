@@ -50,10 +50,13 @@ struct Reset {
 
 // Optional, caller-owned pose and digging work. Start each life with zeros and swap the two arrays after each call.
 inline constexpr int kPoseWidth = 14;
+inline constexpr float kBodyRadius = 0.35f;
+inline constexpr float kBodyHeight = 0.9f;
 struct ContinuousMotion {
   std::span<const float> before{};  // [worlds, agents, kPoseWidth]
   std::span<float> after{};
   std::span<const float> effort{};  // [worlds, agents], defaults to full digging effort
+  bool legacy_cells = false;        // Replay recordings made before continuous bodies had volume.
 };
 
 struct StepOptions {

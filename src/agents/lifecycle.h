@@ -97,15 +97,23 @@ void act(const Exec& exec, const Environment& env, ReadFrame input, Actions acti
   }
 }
 
-// Keep the verified settlement kernel identical for both modes. Only fractional poses need a lift correction.
+// Capsule contacts precede damage. Old cell replays correct the fractional offset after the cell lift.
 template <class Exec>
-void update_poses(const Exec& exec, const Environment& env, Frame output, const AgentScratch* scratch, float* poses) {
+void update_poses(const Exec& exec, const Environment& env, Frame output, AgentScratch* scratch, float* poses,
+                  bool legacy_cells) {
   const int count = env.agents;
-  exec.each("settle poses", env.grid.worlds, count, [=] SIM_DEVICE(int w, int i) {
-    const size_t row = static_cast<size_t>(w) * count + i;
-    float& height = poses[row * kPoseWidth + continuous::Y];
-    if (scratch[row].lift) height = 0;
-    if (height > 0) output.bodies.grounded[row] = false;
+  exec.each("settle poses", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
+    const size_t start = static_cast<size_t>(w) * count;
+    if (!legacy_cells) {
+      capsule::contacts(world(env, output, w), scratch + start, poses + start * kPoseWidth);
+      return;
+    }
+    for (int i = 0; i < count; ++i) {
+      const size_t row = start + i;
+      float& height = poses[row * kPoseWidth + continuous::Y];
+      if (scratch[row].lift) height = 0;
+      if (height > 0) output.bodies.grounded[row] = false;
+    }
   });
 }
 
@@ -116,7 +124,7 @@ void step_batch(const Exec& exec, const Environment& env, ReadFrame input, Actio
   if (!env.grid.worlds) return;
   const auto& pose = options.continuous;
   const continuous::Buffers analog{pose.before.empty() ? nullptr : pose.before.data(), pose.after.data(),
-                                   pose.effort.empty() ? nullptr : pose.effort.data()};
+                                   pose.effort.empty() ? nullptr : pose.effort.data(), pose.legacy_cells};
   act(exec, env, input, actions, output, substeps, ws, analog);
   auto schedule = env.use_pass_rates ? pass_rates_for_ticks(substeps) : Schedule{};
   schedule.ticks = substeps;
@@ -127,11 +135,13 @@ void step_batch(const Exec& exec, const Environment& env, ReadFrame input, Actio
   exec.run(Batch{env.grid, output.cells, env.chem, ws.physics_keys, input.tick, rate_tick}, schedule, ws.physics);
 
   auto* scratch = ws.scratch;
+  const bool capsules = analog.before && !analog.legacy_cells;
+  if (capsules) update_poses(exec, env, output, scratch, analog.after, false);
   exec.each("settle bodies", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
     const size_t start = static_cast<size_t>(w) * env.agents;
-    settle(world(env, output, w), scratch + start);
+    settle(world(env, output, w), scratch + start, capsules);
   });
-  if (analog.before) update_poses(exec, env, output, scratch, analog.after);
+  if (analog.before && analog.legacy_cells) update_poses(exec, env, output, scratch, analog.after, true);
 }
 
 }  // namespace sim::agents
