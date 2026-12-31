@@ -206,6 +206,14 @@ SIM_HD inline float exchange(const Scene& s, int i, ThermalConfig model, Medium 
   return loss;
 }
 
+// Keep both layouts in the kernel checked by tests/simulation/launch_ptx.lean.
+// An outlined callback copies the captured environment to a thread-local frame.
+#ifdef __CUDACC__
+#define SIM_HEAT_INLINE __inline_hint__
+#else
+#define SIM_HEAT_INLINE
+#endif
+
 template <class Exec>
 void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after, AgentScratch* scratch, bool capsules,
          const HeatExchange& heat) {
@@ -219,7 +227,7 @@ void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after
       "ventilate columns", env.grid.worlds, (env.grid.nx - 2) * (env.grid.nz - 2),
       [=] SIM_DEVICE(int w, int column) { ventilate(world(env, after, w), column, outdoor[w], direction[w], model); });
   // Each world has one writer. A pair can accumulate directly because addition is commutative.
-  exec.each("exchange body heat", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
+  exec.each("exchange body heat", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) SIM_HEAT_INLINE {
     const auto s = world(env, after, w);
     const size_t start = static_cast<size_t>(w) * env.agents;
     if (!capsules) cell_contacts(s, scratch + start);
@@ -267,5 +275,7 @@ void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after
     }
   });
 }
+
+#undef SIM_HEAT_INLINE
 
 }  // namespace sim::agents::heat
