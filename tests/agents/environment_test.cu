@@ -100,9 +100,9 @@ void check_heat(int worlds, bool continuous, bool flow = false) {
     start.bodies.body_temp[2 * w] = 9.25f;
     start.bodies.alive[2 * w + 1] = w % 5 != 0;
     auto cells = start.cells.world(host.grid, w);
-    cells.material[host.grid.index(2, 1, 4)] = host.shell;
+    cells.material[host.grid.index(3, 1, 4)] = host.shell;
     if (w % 3 == 0) cells.material[host.grid.index(5, 2, 4)] = host.shell;
-    if (w % 7 == 0) cells.material[host.grid.index(4, 1, 4)] = sim::material_id("water");
+    if (w % 7 == 1) cells.material[host.grid.index(4, 1, 4)] = sim::material_id("water");
     air[w] = w % 3 == 1 ? 32.f : -14.25f;
     wind[w] = w % 4;
   }
@@ -132,6 +132,9 @@ void check_heat(int worlds, bool continuous, bool flow = false) {
                    {motion.span(), interactions.span(), signal.span()}, sim::bind_state(env, next.span()), t % 2,
                    work.span(), stream, gpu);
     check(report.read() == readings, "CPU and CUDA heat readings differ");
+    if (t == 0) {
+      check(readings[1] == .5f && readings[6] == 3.625f, "wind did not flow around an isolated obstacle");
+    }
     check(next.read() == expected, "CPU and CUDA thermal states differ");
     if (continuous) {
       check(after.read() == result, "heat changed capsule parity");

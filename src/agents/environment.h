@@ -66,6 +66,7 @@ struct ThermalConfig {
   float insulation = 0.25f;
   float heat_per_energy = 1.f;  // body degrees per reserve unit
   float max_shiver = 0.25f;     // extra reserve units per action at maximum cold stress
+  bool single_ray = false;      // Replay the original wind shadow for recorded steps.
 };
 
 inline constexpr int kHeatWidth = 7;

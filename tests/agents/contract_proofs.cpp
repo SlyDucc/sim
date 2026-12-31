@@ -105,6 +105,17 @@ void step(z3::context& ctx) {
   prove("finite energy, health and oxygen clipping", cap > 0, settled >= 0 && settled <= cap);
 }
 
+void wind(z3::context& ctx) {
+  const auto direct = ctx.real_const("direct"), left = ctx.real_const("left"), right = ctx.real_const("right");
+  const auto above = ctx.real_const("above"), roof = ctx.real_const("roof");
+  const auto unit = [](const z3::expr& x) { return x >= 0 && x <= 1; };
+  const auto valid = unit(direct) && unit(left) && unit(right) && unit(above) && unit(roof);
+  const auto lee = direct * (4 + left + right + above + roof) / 8;
+  prove("wind shelter bounded by the direct shadow", valid, lee >= 0 && lee <= direct);
+  prove("open paths retain wind", valid && left + right + above + roof < 4, lee < 1);
+  prove("isolated barrier halves the direct shadow", valid && left + right + above + roof == 0, 2 * lee == direct);
+}
+
 // The signed exchange uses a body-to-cell capacity ratio and a bounded conductance per action.
 // These real-valued identities exclude binary32 arithmetic and rounding the cell to bfloat16.
 void exchange(z3::context& ctx) {
@@ -169,6 +180,7 @@ int main() {
     reset(ctx);
     transport(ctx);
     step(ctx);
+    wind(ctx);
     exchange(ctx);
     batch_offsets(ctx);
     signal_windows(ctx);

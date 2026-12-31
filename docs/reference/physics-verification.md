@@ -96,6 +96,9 @@ The temperature difference cannot change sign when conductance is at most `1 / (
 The checks also cover insulation and the energy available for shivering.
 They exclude floating-point rounding, the outdoor air supply, and transfers between cells.
 
+For path weights from zero to one, the combined protection cannot exceed the direct wind shadow.
+An open path leaves some wind. An isolated block gives half of the direct protection.
+
 The reset test checks the work counts and runs the shared code for one cell and one world's bodies.
 It marks one entry per field in either world and checks which entries change.
 It covers all selection bytes, both key sources, explicit 32-bit spawn coordinates, and zero or four vocal channels.

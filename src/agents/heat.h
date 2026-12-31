@@ -19,11 +19,9 @@ SIM_HD inline bool open_sky(const ReadScene& s, int x, int y, int z) {
 }
 
 // A wind can reach under an overhang through an open side. It cannot restart inside a large sealed room.
-SIM_HD inline float shelter(const ReadScene& s, const int32_t* pos, int direction, int reach) {
-  int x = pos[0], y = pos[1], z = pos[2];
+SIM_HD inline float shadow(const ReadScene& s, int x, int y, int z, int direction, int reach, bool outside) {
   const auto axis = static_cast<unsigned>(direction);
   const int sign = (axis & 1U) ? 1 : -1;
-  bool outside = open_sky(s, x, y, z);
   for (int d = 1; !outside || d <= reach; ++d) {
     if (axis & 2U) {
       z += sign;
@@ -37,6 +35,32 @@ SIM_HD inline float shelter(const ReadScene& s, const int32_t* pos, int directio
     if (!outside) outside = open_sky(s, x, y, z);
   }
   return 0.f;
+}
+
+// The bend into the body's cell must be clear, even if the parallel path on the other side of a wall is open.
+SIM_HD inline float bypass(const ReadScene& s, int x, int y, int z, int direction, int reach, bool& exposed) {
+  if (x <= 0 || x >= s.grid.nx - 1 || z <= 0 || z >= s.grid.nz - 1 || y >= s.grid.ny - 1) {
+    exposed = true;
+    return 0.f;
+  }
+  if (barrier(s, s.grid.index(x, y, z))) return 1.f;
+  const bool outside = open_sky(s, x, y, z);
+  exposed |= outside;
+  return shadow(s, x, y, z, direction, reach, outside);
+}
+
+// An open upwind channel carries the whole draft. In its wake, air can turn around the edges and mix from above.
+SIM_HD inline float shelter(const ReadScene& s, const int32_t* pos, int direction, const ThermalConfig& model) {
+  const int x = pos[0], y = pos[1], z = pos[2];
+  bool exposed = open_sky(s, x, y, z);
+  const float direct = shadow(s, x, y, z, direction, model.reach, exposed);
+  if (direct == 0.f || model.single_ray) return direct;
+  const int dx = (static_cast<unsigned>(direction) & 2U) ? 1 : 0, dz = 1 - dx;
+  const float left = bypass(s, x - dx, y, z - dz, direction, model.reach, exposed);
+  const float right = bypass(s, x + dx, y, z + dz, direction, model.reach, exposed);
+  const float above = bypass(s, x, y + 1, z, direction, model.reach, exposed);
+  const float roof = exposed ? 0.f : 1.f;
+  return direct * (0.5f + 0.125f * ((left + right) + (above + roof)));
 }
 
 // Air below a roof exchanges with its neighbors through Sim's material heat pass. Walls do not supply heat.
@@ -128,10 +152,10 @@ void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after
         continue;
       }
       const size_t pos = 3 * static_cast<size_t>(i);
-      const float lee = shelter(s.read(), s.bodies.pos + pos, direction[w], model.reach);
+      const float lee = shelter(s.read(), s.bodies.pos + pos, direction[w], model);
       if (report) {
         const auto prior = world(env, before, w);
-        report[0] = shelter(prior, prior.bodies.pos + pos, direction[w], model.reach);
+        report[0] = shelter(prior, prior.bodies.pos + pos, direction[w], model);
         report[1] = lee;
       }
       exchange(s, i, model, lee, after.keys[w].a, report);

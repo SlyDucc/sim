@@ -75,16 +75,59 @@ void wind_and_material() {
   check(std::abs(windy + flux - 20.f) < 1e-5f && std::abs(deposited - 4.f * flux) <= .0625f, "unbalanced heat");
   f.set(4, 1, 5, "wood");
   const float lee = f.step();
-  check(lee > windy && f.readings[1] == 1.f && f.readings[6] == 0.f, "missing shelter");
+  check(lee > windy && f.readings[1] == .5f && f.readings[6] == 4.5f, "a lone block must leave a partial draft");
   check(f.readings[2] == -16.f, "blocking the wind raised the ambient temperature");
+  f.model.single_ray = true;
+  const float still = f.step();
+  check(f.readings[1] == 1.f && f.readings[6] == 0.f, "original wind replay changed");
+  f.model.single_ray = false;
   f.wind[0] = 1;
   check(f.step() == windy && f.readings[1] == 0.f, "an obstacle downwind sheltered the body");
   f.model.wind_speed = 0;
-  check(f.step() == lee, "still air differed from complete wind protection");
+  check(f.step() == still && still > lee, "still air differed from complete wind protection");
   f.set(5, 1, 5, "water");
   check(f.step() < windy && f.readings[6] == 0.f, "water did not remove heat faster than air");
   f.model.insulation = 1;
   check(f.step() == 20.f && f.readings[4] == 0.f, "insulated body lost heat");
+}
+
+void airflow() {
+  for (int direction = 0; direction < 4; ++direction) {
+    Winter f;
+    f.wind[0] = direction;
+    const int sign = direction % 2 ? 1 : -1;
+    const auto block = [&](int ahead, int side, int height, const char* material = "wood") {
+      const int x = direction < 2 ? sign * ahead : side;
+      const int z = direction < 2 ? side : sign * ahead;
+      f.set(5 + x, 1 + height, 5 + z, material);
+    };
+    block(2, 0, 0);
+    f.step();
+    check(std::abs(f.readings[6] - 6.f) < 1e-5f, "distant windbreak did not lose strength");
+    block(1, 0, 0);
+    const float single = f.step();
+    check(f.readings[6] == 4.5f, "extra depth blocked lateral flow");
+    block(1, -1, 0);
+    block(1, 1, 0);
+    const float wide = f.step();
+    check(wide > single && f.readings[6] == 2.25f, "wind did not pass over a low wall");
+    block(1, 0, 1);
+    const float tall = f.step();
+    check(tall > wide && f.readings[6] == 1.125f, "an outdoor corner lost all wind");
+    block(0, 0, 1);
+    f.step();
+    check(f.readings[6] > 0.f, "a narrow roof stopped mixing with open air at its edges");
+    block(0, -1, 1);
+    block(0, 1, 1);
+    check(f.step() > tall && f.readings[6] == 0.f, "sheltered alcove leaked wind");
+    block(1, 1, 0, "air");
+    f.step();
+    check(f.readings[6] > 0.f, "air could not turn through a side gap under a roof");
+    block(1, 0, 0, "air");
+    block(2, 0, 0, "air");
+    f.step();
+    check(f.readings[6] == 9.f, "an unobstructed path under a roof lost wind");
+  }
 }
 
 void signed_exchange() {
@@ -123,17 +166,21 @@ void fuel() {
 
 float room(bool closed, bool occupied, const char* material = "rock", bool gap = false) {
   Winter f;
+  // Isolate occupant heat from geothermal heating through the foundation.
+  f.env.chem.geo_temp = f.ambient.data();
   f.start.bodies.alive[1] = occupied;
   for (int x = 4; x <= 7; ++x) {
     for (int z = 4; z <= 6; ++z) {
       if (x == 4 || x == 7 || z != 5) f.set(x, 1, z, material);
-      if (closed && !(gap && x == 5 && z == 4)) f.set(x, 2, z, material);
+      // Keep roof support constant. Metal has zero span and falls into the room.
+      if (closed && !(gap && x == 5 && z == 4)) f.set(x, 2, z, "wood");
     }
   }
   if (gap) f.set(5, 1, 4, "air");
   for (int t = 0; t < 16; ++t) {
     f.step(4);
-    check(f.readings[6] == 0.f, "wind reached a sheltered agent");
+    check(f.end.bodies.pos[1] == 1, "a wall material changed the room geometry");
+    check((f.readings[6] == 0.f) == (closed && !gap), "room openings did not affect the wind");
     std::swap(f.start, f.end);
   }
   return f.start.bodies.body_temp[0];
@@ -180,6 +227,7 @@ void validation() {
 int main() {
   try {
     wind_and_material();
+    airflow();
     signed_exchange();
     fuel();
     openings();

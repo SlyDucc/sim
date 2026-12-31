@@ -101,3 +101,4 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Added the movement setting to the [replay inputs](reference/determinism-and-parity.md#agent-precision).
 - Described [body heat exchange](reference/agent-interface.md#body-heat-exchange) and the outdoor weather arrays.
 - Updated the [proof coverage](reference/physics-verification.md#proof-coverage) for heat and the two new CUDA passes.
+- Described [wind around barriers](reference/agent-interface.md#body-heat-exchange) and the bounds on wind protection.

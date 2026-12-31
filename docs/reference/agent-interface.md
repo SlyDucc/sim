@@ -216,7 +216,19 @@ Use the same device and [buffer ownership](#ownership) as the other step argumen
 Use finite temperatures. The shared `ThermalConfig` sets the wind speed in metres per second.
 Its `reach` is a positive number of cells smaller than both horizontal dimensions.
 
-A nearby wall reduces wind speed at body height. Gaps can admit wind under a roof.
+An open path directly upwind carries the full wind speed. A barrier reduces this speed.
+The reduction decreases with distance in open air. A closed room can block wind beyond the reach setting.
+
+The model checks parallel paths on both sides and one cell higher than the body.
+A path has to connect to the body without passing through a wall.
+The model also checks for open sky over the body or either open side.
+
+The direct path accounts for half of the possible reduction in wind speed.
+Each of the three parallel paths and the sky check accounts for one eighth.
+These weights approximate the flow around an obstacle.
+A single adjacent block in open air cuts the wind speed in half.
+Set `single_ray` to `true` to replay the original rule that checks only the direct path.
+
 Each step replaces 75 percent of exposed air with outdoor air. A windbreak gives no temperature increase.
 
 Air under a roof keeps heat between steps. Heat moves through the six faces of each cell.
