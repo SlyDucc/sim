@@ -1,9 +1,17 @@
 #pragma once
 
-#include "agents/actions.h"
+#include "agents/continuous.h"
 #include "agents/reset.h"
 
 namespace sim::agents {
+
+// Keep both layouts in the entry kernel. Outlined lambdas copy the scene to the stack and emit
+// a call sequence outside the instruction set checked by tests/simulation/launch_ptx.lean.
+#ifdef __CUDACC__
+#define SIM_AGENT_INLINE __inline_hint__
+#else
+#define SIM_AGENT_INLINE
+#endif
 
 SIM_HD inline void copy_body(ReadBodies src, Bodies dst, const BodyConfig& cfg, int a) {
   for (int i = 3 * a; i < 3 * (a + 1); ++i) dst.pos[i] = src.pos[i];
@@ -51,9 +59,9 @@ void copy_cells(const Exec& exec, Grid g, ReadCells input, Cells output) {
   });
 }
 
-template <class Exec>
-void act(const Exec& exec, const Environment& env, ReadFrame input, Actions actions, Frame output, int substeps,
-         const Workspace& ws) {
+template <bool Continuous, class Exec>
+void resolve_batch(const Exec& exec, const Environment& env, ReadFrame input, Actions actions, Frame output,
+                   int substeps, const Workspace& ws, continuous::Buffers analog = {}) {
   const auto g = env.grid;
   const auto* motion = actions.motion.data();
   const auto* interaction = actions.interaction.data();
@@ -62,14 +70,18 @@ void act(const Exec& exec, const Environment& env, ReadFrame input, Actions acti
   auto* keys = ws.physics_keys;
   auto* phases = ws.phases;
   copy_cells(exec, g, input.cells, output.cells);
-  exec.each("resolve actions", g.worlds, 1, [=] SIM_DEVICE(int w, int) {
+  exec.each("resolve actions", g.worlds, 1, [=] SIM_DEVICE(int w, int) SIM_AGENT_INLINE {
     const auto scene = world(env, output, w);
     const auto before = input.bodies.world(w, env.agents, env.body);
     for (int i = 0; i < env.agents; ++i) copy_body(before, scene.bodies, env.body, i);
     const auto key = input.keys[w];
     const size_t start = static_cast<size_t>(w) * env.agents;
-    apply_actions(scene, motion + start * kMotionWidth, interaction + start, signal + start * env.body.signal_width(),
-                  split(key, 1), scratch + start);
+    if (Continuous) {
+      continuous::apply(scene, motion, interaction, signal, split(key, 1), scratch + start, analog, start);
+    } else {
+      apply_actions(scene, motion + start * kMotionWidth, interaction + start, signal + start * env.body.signal_width(),
+                    split(key, 1), scratch + start);
+    }
     if (phases) phases[w].active = true;
     keys[w] = split(key, 2);
     output.keys[w] = split(key, 0);
@@ -84,11 +96,44 @@ void act(const Exec& exec, const Environment& env, ReadFrame input, Actions acti
 }
 
 template <class Exec>
+void act(const Exec& exec, const Environment& env, ReadFrame input, Actions actions, Frame output, int substeps,
+         const Workspace& ws, continuous::Buffers analog = {}) {
+  if (analog.before) {
+    resolve_batch<true>(exec, env, input, actions, output, substeps, ws, analog);
+  } else {
+    resolve_batch<false>(exec, env, input, actions, output, substeps, ws);
+  }
+}
+
+// Capsule contacts precede damage. Old cell replays correct the fractional offset after the cell lift.
+template <class Exec>
+void update_poses(const Exec& exec, const Environment& env, Frame output, AgentScratch* scratch, float* poses,
+                  bool legacy_cells) {
+  const int count = env.agents;
+  exec.each("settle poses", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) SIM_AGENT_INLINE {
+    const size_t start = static_cast<size_t>(w) * count;
+    if (!legacy_cells) {
+      capsule::contacts(world(env, output, w), scratch + start, poses + start * kPoseWidth);
+      return;
+    }
+    for (int i = 0; i < count; ++i) {
+      const size_t row = start + i;
+      float& height = poses[row * kPoseWidth + continuous::Y];
+      if (scratch[row].lift) height = 0;
+      if (height > 0) output.bodies.grounded[row] = false;
+    }
+  });
+}
+
+template <class Exec>
 void step_batch(const Exec& exec, const Environment& env, ReadFrame input, Actions actions, Frame output, int substeps,
                 std::span<std::byte> workspace, const StepOptions& options) {
   const auto ws = check_step(env, input, actions, output, substeps, workspace, options);
   if (!env.grid.worlds) return;
-  act(exec, env, input, actions, output, substeps, ws);
+  const auto& pose = options.continuous;
+  const continuous::Buffers analog{pose.before.empty() ? nullptr : pose.before.data(), pose.after.data(),
+                                   pose.effort.empty() ? nullptr : pose.effort.data(), pose.legacy_cells};
+  act(exec, env, input, actions, output, substeps, ws, analog);
   auto schedule = env.use_pass_rates ? pass_rates_for_ticks(substeps) : Schedule{};
   schedule.ticks = substeps;
   schedule.residue = options.rate_residue;
@@ -98,10 +143,15 @@ void step_batch(const Exec& exec, const Environment& env, ReadFrame input, Actio
   exec.run(Batch{env.grid, output.cells, env.chem, ws.physics_keys, input.tick, rate_tick}, schedule, ws.physics);
 
   auto* scratch = ws.scratch;
+  const bool capsules = analog.before && !analog.legacy_cells;
+  if (capsules) update_poses(exec, env, output, scratch, analog.after, false);
   exec.each("settle bodies", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
     const size_t start = static_cast<size_t>(w) * env.agents;
-    settle(world(env, output, w), scratch + start);
+    settle(world(env, output, w), scratch + start, capsules);
   });
+  if (analog.before && analog.legacy_cells) update_poses(exec, env, output, scratch, analog.after, true);
 }
+
+#undef SIM_AGENT_INLINE
 
 }  // namespace sim::agents

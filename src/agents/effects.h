@@ -81,12 +81,16 @@ SIM_HD inline bool grounded(const ReadScene& scene, int agent) {
          effects_detail::occupied(scene, pos, -1);
 }
 
-SIM_HD inline void settle(const Scene& scene, AgentScratch* scratch) {
+SIM_HD inline void cell_contacts(const Scene& scene, AgentScratch* scratch) {
   const ReadScene read = scene.read();
   // All lifts see the original positions. Support sees every lift and precedes deaths.
   for (int i = 0; i < scene.agents; ++i) effects_detail::burial(read, i, scratch[i]);
   for (int i = 0; i < scene.agents; ++i) scene.bodies.pos[3 * static_cast<size_t>(i) + 1] += scratch[i].lift;
   for (int i = 0; i < scene.agents; ++i) scene.bodies.grounded[i] = grounded(read, i);
+}
+
+SIM_HD inline void settle(const Scene& scene, AgentScratch* scratch, bool contacts_ready = false) {
+  if (!contacts_ready) cell_contacts(scene, scratch);
   for (int i = 0; i < scene.agents; ++i) effects_detail::apply(scene, i, scratch[i]);
 }
 

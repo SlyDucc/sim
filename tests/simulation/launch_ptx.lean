@@ -33,6 +33,20 @@ private def parameter (code : Array Row) (arg : String) : IO String := do
     | throw (IO.userError s!"missing launch argument {arg}")
   return reg
 
+-- Grid.ny is the second 32-bit word of Pass.grid (launch_layout.cu). NVCC can load it alongside Grid.nx.
+private def gridHeight (code : Array Row) : Option String := do
+  let heights := code.filterMap fun row =>
+    match row with
+    | ["ld.param.u32", reg, "[K_param_0+4]"] => some reg
+    | ["ld.param.v2.u32", _, reg, "[K_param_0]"] => some reg
+    | _ => none
+  let #[height] := heights | none
+  return height
+
+#guard gridHeight #[["ld.param.u32", "%r6", "[K_param_0+4]"]] == some "%r6"
+#guard gridHeight #[["ld.param.v2.u32", "%r7", "%r8", "[K_param_0]"]] == some "%r8"
+#guard gridHeight #[["ld.param.v2.u32", "%r7", "%r8", "[K_param_0+8]"]] == none
+
 private def start (code : Array Row) : IO Nat := do
   let mut first := 0
   for row in code do
@@ -40,6 +54,8 @@ private def start (code : Array Row) : IO Nat := do
     let supported := match row with
       | [op, _, _] => ["mov.b64", "ld.param.u32", "ld.param.u64", "cvta.to.global.u64", "mov.u64"].contains op
       | ["ld.param.v2.u32", _, _, _] => true
+      -- Inlined actions form local addresses before reading the thread index. checkWrites enforces freshness.
+      | ["add.u64", dest, "%SPL", "0"] => dest.startsWith "%rd" && register dest
       | [decl, ".align", _, ".b8", _] => decl == ".local" || decl == ".shared"
       | _ => false
     unless supported do
@@ -111,7 +127,8 @@ private def cooperative (name : String) (code : Array Row) : IO Unit := do
     let params := code.extract 0 first
     let x ← parameter params (arg ++ "+16")
     let z ← parameter params (arg ++ "+20")
-    let height ← if downhill then some <$> parameter params "0+4" else pure none
+    let height := if downhill then gridHeight params else none
+    if downhill && height.isNone then throw (IO.userError "missing or ambiguous grid height")
     IO.println s!"def {name}Tiles : List Row := {repr body.toList}"
     let h := if downhill then "h" else "1"
     let vars := if downhill then "b x z h" else "b x z"
@@ -222,7 +239,7 @@ private def readFile (path group : String) (expected : Nat) (localKernels : List
 def main (args : List String) : IO Unit := do
   let [env, sim, movement, worlds] := args | throw (IO.userError "expected all four CUDA translation units")
   IO.println "import LaunchPTX\nopen Sim.Launch"
-  readFile env "agent" 6 []
+  readFile env "agent" 8 []
   readFile sim "sim" 46 [("15pressure_kernel", "pressure"), ("17pipe_cycle_kernel", "pipes")]
   readFile movement "move" 0 [("15downhill_kernel", "downhill"), ("14support_kernel", "support"),
     ("20support_apply_kernel", "deferred")]

@@ -88,3 +88,14 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Added [seasonal daylight](reference/material-physics.md#seasonal-daylight) and its effect on growth and age.
   Documented the [agent setting](reference/agent-interface.md#step) and
   [replay input](reference/determinism-and-parity.md#replay-inputs).
+
+## 2026-12-30
+
+- Described [continuous movement](reference/agent-interface.md#continuous-movement), pose arrays, and dig effort.
+- Updated the [CUDA launch checks](reference/physics-verification.md#cuda-kernel-entries) for the two movement paths
+  and the pose update.
+
+## 2026-12-31
+
+- Described [capsule contacts](reference/agent-interface.md#continuous-movement), reach, and clearance.
+- Added the movement setting to the [replay inputs](reference/determinism-and-parity.md#agent-precision).

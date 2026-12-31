@@ -256,6 +256,12 @@ agents::Workspace agents::check_step(const Environment& env, ReadFrame input, Ac
   ranges.span(actions.signal, shape.signals);
   ranges.add(workspace.data(), bytes, true);
   ranges.span(options.rate_tick, shape.worlds, true);
+  const auto& motion = options.continuous;
+  if (!motion.before.empty() || !motion.after.empty() || !motion.effort.empty()) {
+    ranges.span(motion.before, shape.agents * kPoseWidth);
+    ranges.span(motion.after, shape.agents * kPoseWidth);
+    ranges.span(motion.effort, shape.agents, true);
+  }
   ranges.check();
   return Layout{workspace.data()}.workspace(env);
 }

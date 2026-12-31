@@ -9,8 +9,8 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-27T00:41:10Z"
-stale_after: "2027-06-27"
+  at: "2026-12-31T00:49:00Z"
+stale_after: "2027-06-30"
 ---
 
 # Determinism and parity
@@ -112,6 +112,8 @@ Keep large traces under `experiments/results/`. Keep a small reproducer with the
 
 Check the [agent interface](agent-interface.md) on the same device for each replay.
 Record motion, interaction, and signal arrays before each call.
+For [continuous movement](agent-interface.md#continuous-movement), also record the pose, effort, and `legacy_cells` setting.
+Compare pose offsets as well as cell coordinates. Two agents in adjacent cells can touch.
 If commands differ, compare how the client reads the previous frame and chooses its commands.
 
 For body temperature, round `0.85 * body_temp` and `0.15 * cell_temp` to `float32` before adding them.
