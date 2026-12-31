@@ -152,6 +152,25 @@ void exchange(z3::context& ctx) {
   const auto available = z3::ite(reserve < 0, ctx.real_val(0), reserve);
   const auto paid = z3::ite(available < demand, available, demand);
   prove("shivering spends only available energy", demand >= 0, 0 <= paid && paid <= demand && paid <= available);
+  const auto effort = ctx.real_const("effort"), limit = ctx.real_const("limit");
+  const auto wanted = effort * limit, left = available - paid;
+  const auto active = z3::ite(left < wanted, left, wanted);
+  const auto funded = demand >= 0 && 0 <= effort && effort <= 1 && limit >= 0;
+  prove("voluntary heating consumes only remaining fuel", funded,
+        0 <= active && active <= limit && active + paid <= available);
+  prove("zero heating effort leaves the passive budget unchanged", funded && effort == 0, active == 0);
+}
+
+// Each occupant sees the same fluid temperature. The group mean includes metabolic heat before transfer.
+void shared_exchange(z3::context& ctx) {
+  const auto n = ctx.real_const("occupants"), ratio = ctx.real_const("body_to_cell");
+  const auto mean = ctx.real_const("mean"), cell = ctx.real_const("cell"), rate = ctx.real_const("rate");
+  const auto domain = n >= 1 && ratio > 0 && rate >= 0 && rate * (1 + n * ratio) <= 1;
+  const auto net = n * rate * (mean - cell);
+  const auto cell_after = cell + ratio * net;
+  const auto mean_after = mean - rate * (mean - cell);
+  prove("shared heat balance", domain, n * ratio * mean_after + cell_after == n * ratio * mean + cell);
+  prove("cell and group mean cannot cross", domain, (mean_after - cell_after) * (mean - cell) >= 0);
 }
 
 void batch_offsets(z3::context& ctx) {
@@ -197,6 +216,7 @@ int main() {
     step(ctx);
     wind(ctx);
     exchange(ctx);
+    shared_exchange(ctx);
     batch_offsets(ctx);
     signal_windows(ctx);
   } catch (const std::exception& error) {
