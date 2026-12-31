@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -211,6 +212,31 @@ void flat(Terrain& t, bool distractors) {
 }
 
 }  // namespace
+
+void subsoil(WorldCanvas world, float saturation, std::optional<int> width) {
+  // A separate stream keeps the surface and buried strip paired across water levels (check_plain_water).
+  Draws rng(world.seed + 0x6cab);
+  const auto g = world.grid;
+  const bool across_x = rng.integer(0, 2) == 0;
+  const int across = (across_x ? g.nx : g.nz) - 2;
+  const int along = (across_x ? g.nz : g.nx) - 2;
+  const int span = width.value_or(across);
+  const int last = across - span + 1;
+  const auto clay = material_id("clay");
+  const auto capacity = world.chem.water_capacity[clay];
+  if (!(capacity >= 0.f && capacity <= 1.f)) throw std::invalid_argument("invalid clay water capacity");
+  const auto moisture = static_cast<uint8_t>(std::nearbyint(255.f * capacity * saturation));
+  int start = rng.integer(1, last + 1);
+  for (int u = 1; u <= along; ++u) {
+    if (u > 1 && (u - 1) % 4 == 0) start = std::clamp(start + rng.integer(-1, 2), 1, last);
+    for (int v = start; v < start + span; ++v) {
+      const int x = across_x ? v : u;
+      const int z = across_x ? u : v;
+      world.set(x, 1, z, clay);
+      world.cells.moisture[g.index(x, 1, z)] = moisture;
+    }
+  }
+}
 
 void biome(WorldCanvas world, std::string_view name) {
   if (world.grid.ny < 6 && (name == "wetland" || name == "arid" || name == "forest")) {

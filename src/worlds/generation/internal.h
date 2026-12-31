@@ -3,6 +3,7 @@
 #include "worlds/generation/draws.h"
 namespace sim::generation {
 void ecosystem(WorldCanvas world);
+void subsoil(WorldCanvas world, float saturation, std::optional<int> width);
 void habitat(WorldCanvas world, std::string_view name);
 void biome(WorldCanvas world, std::string_view name);
 void patchwork(WorldCanvas world, const WorldOptions& options);

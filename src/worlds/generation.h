@@ -36,6 +36,8 @@ struct WorldOptions {
   std::optional<int> n_bricks{};
   int breach_width = 2;
   int ledge_height = 2;
+  std::optional<float> subsoil_saturation{};
+  std::optional<int> subsoil_width{};
 };
 
 struct WorldCanvas {

@@ -108,3 +108,4 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Added [voluntary heating](reference/agent-interface.md#body-heat-exchange), its fuel limits and replay inputs.
 - Described [simultaneous heat exchange](reference/agent-interface.md#body-heat-exchange) in a shared cell.
 - Added [solar heating](reference/agent-interface.md#body-heat-exchange) and its replay and heat balance checks.
+- Described [water under a plain](reference/material-physics.md#water-under-a-plain) and the clay layer.

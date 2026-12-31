@@ -1,8 +1,10 @@
 // Check access to food, renewal and independent body replay in generated habitats.
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -196,6 +198,38 @@ void check_grids() {
   }
 }
 
+void check_plain_water() {
+  const auto g = sim::make_grid(32, 16, 24);
+  sim::Worlds baseline(g), dry(g), wet(g);
+  const auto clay = sim::material_id("clay");
+  const auto capacity = sim::default_catalog().water_capacity[clay];
+  for (const auto* name : {"wind_plain", "flat_forage", "flat_distractors"}) {
+    for (const auto width : {std::optional<int>{}, std::optional<int>{1}, std::optional<int>{15}}) {
+      sim::WorldOptions opts{.preset = name, .extra_food_density = 0.04};
+      sim::generate_world(g, baseline.cells(), 463000, opts);
+      opts.subsoil_width = width;
+      opts.subsoil_saturation = 0.f;
+      sim::generate_world(g, dry.cells(), 463000, opts);
+      opts.subsoil_saturation = 0.5f;
+      sim::generate_world(g, wet.cells(), 463000, opts);
+      const auto a = baseline.cells(), b = dry.cells(), c = wet.cells();
+      int count = 0;
+      for (int i = 0; i < g.n; ++i) {
+        check(b.material[i] == c.material[i] && b.age[i] == c.age[i], "clay strip moved");
+        if (c.material[i] == clay) {
+          check(g.interior(i) && g.y(i) == 1 && b.moisture[i] == 0, "clay exposed or wet");
+          check(c.moisture[i] == std::nearbyint(255.f * capacity * 0.5f), "incorrect water reserve");
+          ++count;
+        } else {
+          check(a.material[i] == c.material[i] && a.moisture[i] == c.moisture[i], "changed surface or shell");
+          check(a.temp[i] == c.temp[i] && a.age[i] == c.age[i], "changed temperature or age");
+        }
+      }
+      check(count == 30 * width.value_or(22), "wrong clay coverage");
+    }
+  }
+}
+
 void check_wind_plain() {
   const auto g = sim::make_grid(32, 16, 24);
   sim::Worlds world(g);
@@ -339,6 +373,7 @@ void check_renewal(std::string_view name) {
 }  // namespace
 
 int main() try {
+  check_plain_water();
   check_wind_plain();
   check_wash_planting();
   check_grids();
