@@ -9,7 +9,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-31T00:49:00Z"
+  at: "2026-12-31T02:41:00Z"
 stale_after: "2027-06-30"
 ---
 
@@ -116,7 +116,10 @@ For [continuous movement](agent-interface.md#continuous-movement), also record t
 Compare pose offsets as well as cell coordinates. Two agents in adjacent cells can touch.
 If commands differ, compare how the client reads the previous frame and chooses its commands.
 
-For body temperature, round `0.85 * body_temp` and `0.15 * cell_temp` to `float32` before adding them.
+For [body heat exchange](agent-interface.md#body-heat-exchange), record the configuration and both weather arrays.
+Keep the heat that the bodies deposit in the cells. The rounding draw uses the local cell index and next world key.
+
+For the original model, round `0.85 * body_temp` and `0.15 * cell_temp` to `float32` before adding them.
 Round the product of the temperature excess and the damage rate before adding contact damage.
 Both rules apply even when the CPU uses fused operations for chemistry.
 See [ADR 0005](../adr/0005-body-temperature-rounding.md) for the effect on older replays.

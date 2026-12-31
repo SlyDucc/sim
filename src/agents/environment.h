@@ -59,10 +59,28 @@ struct ContinuousMotion {
   bool legacy_cells = false;        // Replay recordings made before continuous bodies had volume.
 };
 
+// One interval per action. Insulation is the fractional reduction of still-air conductance.
+struct ThermalConfig {
+  int reach = 7;
+  float wind_speed = 9.f;  // m/s outdoors
+  float insulation = 0.25f;
+  float heat_per_energy = 1.f;  // body degrees per reserve unit
+  float max_shiver = 0.25f;     // extra reserve units per action at maximum cold stress
+};
+
+inline constexpr int kHeatWidth = 7;
+struct HeatExchange {
+  std::span<const float> outdoor{};      // [worlds], degrees Celsius
+  std::span<const int32_t> direction{};  // [worlds], wind travels along +x, -x, +z or -z
+  std::span<float> readings{};           // optional [worlds, agents, kHeatWidth], see agent-interface.md
+  ThermalConfig config{};
+};
+
 struct StepOptions {
   std::span<const int32_t> rate_tick{};  // [worlds], defaults to the world tick
   int rate_residue = -1;                 // Same starting clock requirement as Schedule::residue.
   ContinuousMotion continuous{};
+  HeatExchange heat{};  // Empty spans preserve the original passive body update.
 };
 
 // Packed storage is optional. Frameworks can bind separately allocated fields directly.

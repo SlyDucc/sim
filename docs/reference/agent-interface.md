@@ -9,7 +9,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-31T00:49:00Z"
+  at: "2026-12-31T02:41:00Z"
 stale_after: "2027-06-30"
 ---
 
@@ -194,12 +194,60 @@ Faces keep their motion when the materials on both sides stay the same.
 
 Sim runs the requested number of ticks, then updates burial, damage, oxygen, energy, and health.
 Zero ticks still give one action and body update. The caller swaps the frames for the next step.
-The optional `StepOptions` sets the pass schedule clock and residue.
+Use `StepOptions` to set the pass schedule clock, residue, continuous motion, and heat exchange.
 See [worlds and schedules](material-physics.md) for pass rates.
 
 Set `Environment::season_ticks` to the number of physics ticks in a full
 [daylight cycle](material-physics.md#seasonal-daylight). The default is zero for constant daylight.
 The cycle follows each world's tick. A reset with `BodiesOnly` keeps the current season.
+
+## Body heat exchange
+
+To use [heat exchange](../../src/agents/heat.h), set `StepOptions::heat` for each action.
+Empty arrays keep the original body temperature update.
+Use the same device and [buffer ownership](#ownership) as the other step arguments.
+
+| Field | Shape and type | Meaning |
+| :--- | :--- | :--- |
+| `outdoor` | `[W]` float | Outdoor air temperature in degrees Celsius |
+| `direction` | `[W]` signed 32-bit integer | Wind travels along `+x`, `-x`, `+z`, or `-z` for codes 0 to 3 |
+| `readings` | Optional `[W,A,7]` float | Heat budget for this action |
+
+Use finite temperatures. The shared `ThermalConfig` sets the wind speed in metres per second.
+Its `reach` is a positive number of cells smaller than both horizontal dimensions.
+
+A nearby wall reduces wind speed at body height. Gaps can admit wind under a roof.
+Each step replaces 75 percent of exposed air with outdoor air. A windbreak gives no temperature increase.
+
+Air under a roof keeps heat between steps. Heat moves through the six faces of each cell.
+The step sets `Batch::surface_resistance` for contacts between air and solid or powder cells.
+The [transfer limit](../../src/chemistry/temperature.h) includes the resistance of half a wall cell and an air film.
+The model uses a film coefficient of 8 watts per square metre per kelvin.
+Wood slows heat loss more than metal at the same thickness.
+
+The paid part of `life_cost` generates heat. A body colder than `initial_temp` can spend extra energy to shiver.
+Demand increases with the temperature deficit up to `max_shiver` at a deficit of 10 degrees.
+The body spends at most its remaining energy. A zero `heat_per_energy` disables both sources.
+
+The other action costs do not generate heat.
+
+The body exchanges heat with its cell once per action, after the material ticks and before health changes.
+Wind increases the rate in air. Liquids use a separate rate. Insulation slows transfer in both directions.
+Set `insulation` from 0 to 1 to block that fraction of the transfer in still air.
+
+Each body has the heat capacity of four air cells. Bodies in the same cell exchange heat in slot order.
+The model uses simulation units for heat production and transfer rates.
+
+Slots that started dead have zero readings.
+
+| Column | Reading |
+| :--- | :--- |
+| 0, 1 | Wind protection before and after the step, from 0 to 1 |
+| 2 | Local temperature before exchange |
+| 3 | Heat generated in degrees of body temperature |
+| 4 | Heat lost in degrees of body temperature. A negative loss means the cell warmed the body. |
+| 5 | Energy spent on shivering |
+| 6 | Local wind speed |
 
 ## Verification scope
 
@@ -207,6 +255,8 @@ The [physics invariants](physics-verification.md) define which changes each pass
 The [native tests](../../tests/agents/environment_test.cpp) check reset coverage, retained worlds, and buffer isolation.
 The [action test](../../tests/agents/action_domain_test.cpp) checks every binary32 encoding.
 The [CUDA test](../../tests/agents/action_domain_test.cu) checks the same domain on the device.
+The [heat tests](../../tests/agents/heat_test.cpp) compare shelter materials, openings, water, and shared rooms.
+
 The optional [Z3 checks](../../tests/agents/contract_proofs.cpp) cover the index bounds and reset placement.
 They also check that movement blocks are disjoint and paired moves preserve the eight parcels in a block.
 

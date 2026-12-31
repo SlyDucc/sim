@@ -99,3 +99,5 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 
 - Described [capsule contacts](reference/agent-interface.md#continuous-movement), reach, and clearance.
 - Added the movement setting to the [replay inputs](reference/determinism-and-parity.md#agent-precision).
+- Described [body heat exchange](reference/agent-interface.md#body-heat-exchange) and the outdoor weather arrays.
+- Updated the [proof coverage](reference/physics-verification.md#proof-coverage) for heat and the two new CUDA passes.

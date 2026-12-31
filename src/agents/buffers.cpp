@@ -262,6 +262,18 @@ agents::Workspace agents::check_step(const Environment& env, ReadFrame input, Ac
     ranges.span(motion.after, shape.agents * kPoseWidth);
     ranges.span(motion.effort, shape.agents, true);
   }
+  const auto& heat = options.heat;
+  if (!heat.outdoor.empty() || !heat.direction.empty() || !heat.readings.empty()) {
+    const auto& model = heat.config;
+    require(model.reach > 0 && model.reach < std::min(env.grid.nx, env.grid.nz), "invalid wind reach");
+    require(model.wind_speed >= 0 && std::isfinite(model.wind_speed), "invalid wind speed");
+    require(model.insulation >= 0 && model.insulation <= 1, "invalid insulation");
+    require(model.heat_per_energy >= 0 && std::isfinite(model.heat_per_energy), "invalid metabolic heat");
+    require(model.max_shiver >= 0 && std::isfinite(model.max_shiver), "invalid shivering cost");
+    ranges.span(heat.outdoor, shape.worlds);
+    ranges.span(heat.direction, shape.worlds);
+    ranges.span(heat.readings, shape.agents * kHeatWidth, true);
+  }
   ranges.check();
   return Layout{workspace.data()}.workspace(env);
 }

@@ -105,6 +105,29 @@ void step(z3::context& ctx) {
   prove("finite energy, health and oxygen clipping", cap > 0, settled >= 0 && settled <= cap);
 }
 
+// The signed exchange uses a body-to-cell capacity ratio and a bounded conductance per action.
+// These real-valued identities exclude binary32 arithmetic and rounding the cell to bfloat16.
+void exchange(z3::context& ctx) {
+  const auto core = ctx.real_const("core"), cell = ctx.real_const("cell"), ratio = ctx.real_const("ratio");
+  const auto conductance = ctx.real_const("conductance"), generated = ctx.real_const("generated");
+  const auto warm = core + generated;
+  const auto valid = ratio > 0 && conductance >= 0 && conductance * (1 + ratio) <= 1;
+  const auto loss = conductance * (warm - cell);
+  const auto body_after = warm - loss, cell_after = cell + ratio * loss;
+  prove("heat balance with metabolic source", valid, ratio * body_after + cell_after == ratio * warm + cell);
+  prove("signed flux cannot cross equilibrium", valid,
+        z3::ite(warm >= cell, cell <= cell_after && cell_after <= body_after && body_after <= warm,
+                warm <= body_after && body_after <= cell_after && cell_after <= cell));
+  const auto film = ctx.real_const("film"), a = ctx.real_const("a"), b = ctx.real_const("b");
+  const auto insulated = [&](const z3::expr& f) { return film * (1 - f) / (1 - f + 50 * f * film); };
+  prove("insulation reduces exchange", film > 0 && 0 <= a && a <= b && b <= 1,
+        0 <= insulated(b) && insulated(b) <= insulated(a) && insulated(a) <= film);
+  const auto reserve = ctx.real_const("reserve"), demand = ctx.real_const("demand");
+  const auto available = z3::ite(reserve < 0, ctx.real_val(0), reserve);
+  const auto paid = z3::ite(available < demand, available, demand);
+  prove("shivering spends only available energy", demand >= 0, 0 <= paid && paid <= demand && paid <= available);
+}
+
 void batch_offsets(z3::context& ctx) {
   const auto limit = ctx.int_val(std::numeric_limits<int>::max());
   const auto worlds = ctx.int_const("worlds"), w = ctx.int_const("world");
@@ -146,6 +169,7 @@ int main() {
     reset(ctx);
     transport(ctx);
     step(ctx);
+    exchange(ctx);
     batch_offsets(ctx);
     signal_windows(ctx);
   } catch (const std::exception& error) {

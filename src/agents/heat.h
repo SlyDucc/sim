@@ -1,0 +1,143 @@
+// Exchange heat between living bodies, the local medium, and a seasonal outdoor reservoir.
+#pragma once
+
+#include "agents/reset.h"
+#include "chemistry/temperature.h"
+
+namespace sim::agents::heat {
+
+SIM_HD inline bool barrier(const ReadScene& s, int site) {
+  const int m = s.chem.id(s.cells.material[site]);
+  return (s.chem.state[m] == kSolid || s.chem.state[m] == kPowder) && !s.tables.edible[m];
+}
+
+SIM_HD inline bool open_sky(const ReadScene& s, int x, int y, int z) {
+  for (int j = y + 1; j < s.grid.ny - 1; ++j) {
+    if (barrier(s, s.grid.index(x, j, z))) return false;
+  }
+  return true;
+}
+
+// A wind can reach under an overhang through an open side. It cannot restart inside a large sealed room.
+SIM_HD inline float shelter(const ReadScene& s, const int32_t* pos, int direction, int reach) {
+  int x = pos[0], y = pos[1], z = pos[2];
+  const auto axis = static_cast<unsigned>(direction);
+  const int sign = (axis & 1U) ? 1 : -1;
+  bool outside = open_sky(s, x, y, z);
+  for (int d = 1; !outside || d <= reach; ++d) {
+    if (axis & 2U) {
+      z += sign;
+    } else {
+      x += sign;
+    }
+    if (x <= 0 || x >= s.grid.nx - 1 || z <= 0 || z >= s.grid.nz - 1) return 0.f;
+    if (barrier(s, s.grid.index(x, y, z))) {
+      return outside ? 1.f - static_cast<float>(d - 1) / static_cast<float>(reach) : 1.f;
+    }
+    if (!outside) outside = open_sky(s, x, y, z);
+  }
+  return 0.f;
+}
+
+// Air below a roof exchanges with its neighbors through Sim's material heat pass. Walls do not supply heat.
+SIM_HD inline void ventilate(const Scene& s, int column, float outdoor) {
+  const int width = s.grid.nz - 2;
+  const int x = 1 + column / width, z = 1 + column % width;
+  int y = s.grid.ny - 2;
+  do {
+    const int site = s.grid.index(x, y, z);
+    if (barrier(s.read(), site) || s.chem.state[s.chem.id(s.cells.material[site])] == kLiquid) break;
+    if (s.cells.material[site] != s.chem.air) continue;
+    const float local = from_bf16(s.cells.temp[site]);
+    s.cells.temp[site] = to_bf16(local + 0.75f * (outdoor - local));
+  } while (--y > 0);
+}
+
+struct Heating {
+  float generated, shiver;
+};
+
+SIM_HD inline Heating metabolism(const BodyConfig& body, ThermalConfig model, float reserve, float core) {
+  // Actions have already debited maintenance. Only the funded part of that cost can become heat.
+  const float paid = effects_detail::clip(body.life_cost + fminf(reserve, 0.f), body.life_cost);
+  const float demand = effects_detail::clip((body.initial_temp - core) * 0.1f, 1.f);
+  const float extra = model.heat_per_energy > 0 ? fminf(fmaxf(reserve, 0.f), model.max_shiver * demand) : 0.f;
+  return {(paid + extra) * model.heat_per_energy, extra};
+}
+
+// Put insulation in series with the fluid film. The equilibrium bound prevents a hot and cold pair crossing.
+SIM_HD inline float conductance(float speed, bool wet, float insulation, float ratio) {
+  const float film = wet ? 0.2f : 0.02f + 0.025f * sqrtf(speed);
+  const float bare = 1.f - insulation;
+  const float insulated = film * bare / (bare + 50.f * insulation * film);
+  return fminf(insulated, 1.f / (1.f + ratio));
+}
+
+SIM_HD inline float capacity_ratio(const Chemistry& chem, int material) {
+  // Use four air cells of thermal mass per body. Relative cell capacities come from the material catalog.
+  const float body = 4.f * chem.density[chem.air] * chem.heat_capacity[chem.air];
+  const float cell = chem.density[material] * chem.heat_capacity[material];
+  return cell > 0 ? body / cell : 0.f;
+}
+
+SIM_HD inline void exchange(const Scene& s, int i, ThermalConfig model, float lee, uint32_t seed, float* report) {
+  const auto& b = s.bodies;
+  const auto* pos = b.pos + 3 * static_cast<size_t>(i);
+  const int site = s.grid.index(pos[0], pos[1], pos[2]);
+  const int material = s.chem.id(s.cells.material[site]);
+  const bool wet = s.chem.state[material] == kLiquid;
+  const float speed = wet ? 0.f : model.wind_speed * (1.f - lee);
+  const auto fuel = metabolism(s.cfg, model, b.energy[i], b.body_temp[i]);
+  b.energy[i] -= fuel.shiver;
+  const float warm = b.body_temp[i] + fuel.generated;
+  const float local = from_bf16(s.cells.temp[site]);
+  const float ratio = capacity_ratio(s.chem, material);
+  const float loss = conductance(speed, wet, model.insulation, ratio) * (warm - local);
+  b.body_temp[i] = warm - loss;
+  // The same signed flux heats the cell. Stochastic rounding retains small transfers to high-capacity liquids in mean.
+  if (loss != 0.f) s.cells.temp[site] = stochastic_temp(local + ratio * loss, site, seed);
+  if (report) {
+    report[2] = local;
+    report[3] = fuel.generated;
+    report[4] = loss;
+    report[5] = fuel.shiver;
+    report[6] = speed;
+  }
+}
+
+template <class Exec>
+void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after, AgentScratch* scratch, bool capsules,
+         const HeatExchange& heat) {
+  const auto* outdoor = heat.outdoor.data();
+  const auto* direction = heat.direction.data();
+  const auto model = heat.config;
+  auto* readings = heat.readings.empty() ? nullptr : heat.readings.data();
+  exec.each("ventilate columns", env.grid.worlds, (env.grid.nx - 2) * (env.grid.nz - 2),
+            [=] SIM_DEVICE(int w, int column) { ventilate(world(env, after, w), column, outdoor[w]); });
+  // One worker per world also orders deposits when two capsule centers occupy the same cell.
+  exec.each("exchange body heat", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
+    const auto s = world(env, after, w);
+    const size_t start = static_cast<size_t>(w) * env.agents;
+    if (!capsules) cell_contacts(s, scratch + start);
+    for (int i = 0; i < env.agents; ++i) {
+      float* report = readings ? readings + (start + i) * kHeatWidth : nullptr;
+      if (!s.bodies.alive[i]) {
+        if (report) {
+          for (int j = 0; j < kHeatWidth; ++j) report[j] = 0.f;
+        }
+        continue;
+      }
+      const size_t pos = 3 * static_cast<size_t>(i);
+      const float lee = shelter(s.read(), s.bodies.pos + pos, direction[w], model.reach);
+      if (report) {
+        const auto prior = world(env, before, w);
+        report[0] = shelter(prior, prior.bodies.pos + pos, direction[w], model.reach);
+        report[1] = lee;
+      }
+      exchange(s, i, model, lee, after.keys[w].a, report);
+      effects_detail::apply<true>(s, i, scratch[start + i]);
+    }
+  });
+}
+
+}  // namespace sim::agents::heat

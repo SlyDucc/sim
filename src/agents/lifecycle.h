@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agents/continuous.h"
+#include "agents/heat.h"
 #include "agents/reset.h"
 
 namespace sim::agents {
@@ -140,15 +141,26 @@ void step_batch(const Exec& exec, const Environment& env, ReadFrame input, Actio
   schedule.season_ticks = env.season_ticks;
   if (env.flow) schedule.ops[0] = Operation::Flow;
   const auto* rate_tick = options.rate_tick.empty() ? nullptr : options.rate_tick.data();
-  exec.run(Batch{env.grid, output.cells, env.chem, ws.physics_keys, input.tick, rate_tick}, schedule, ws.physics);
+  Batch batch{env.grid, output.cells, env.chem, ws.physics_keys, input.tick, rate_tick};
+  batch.surface_resistance = !options.heat.outdoor.empty();
+  exec.run(batch, schedule, ws.physics);
 
   auto* scratch = ws.scratch;
   const bool capsules = analog.before && !analog.legacy_cells;
   if (capsules) update_poses(exec, env, output, scratch, analog.after, false);
-  exec.each("settle bodies", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
-    const size_t start = static_cast<size_t>(w) * env.agents;
-    settle(world(env, output, w), scratch + start, capsules);
-  });
+  if (options.heat.outdoor.empty()) {
+    exec.each("settle bodies", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
+      const size_t start = static_cast<size_t>(w) * env.agents;
+      settle(world(env, output, w), scratch + start, capsules);
+    });
+  } else {
+    heat::run(exec, env, input, output, scratch, capsules, options.heat);
+    if (env.flow) {
+      // The new gas densities affect pressure, but a temperature change alone must not clear face velocities.
+      fluid::refresh(exec, Pass{env.grid, output.cells, env.chem, {}, ws.phases},
+                     {.previous = output.cells.material, .temperature = input.cells.temp, .compare_density = true});
+    }
+  }
   if (analog.before && analog.legacy_cells) update_poses(exec, env, output, scratch, analog.after, true);
 }
 
