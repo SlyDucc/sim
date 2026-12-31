@@ -54,6 +54,8 @@ private def start (code : Array Row) : IO Nat := do
     let supported := match row with
       | [op, _, _] => ["mov.b64", "ld.param.u32", "ld.param.u64", "cvta.to.global.u64", "mov.u64"].contains op
       | ["ld.param.v2.u32", _, _, _] => true
+      -- Inlined actions form local addresses before reading the thread index. checkWrites enforces freshness.
+      | ["add.u64", dest, "%SPL", "0"] => dest.startsWith "%rd" && register dest
       | [decl, ".align", _, ".b8", _] => decl == ".local" || decl == ".shared"
       | _ => false
     unless supported do

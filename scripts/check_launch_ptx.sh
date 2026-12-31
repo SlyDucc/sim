@@ -54,4 +54,6 @@ reject '0,/mov.u32.*%ctaid.y/s/%ctaid\.y/%ctaid.x/' 'wrong world row'
 reject '0,/div\.u32/s/\(div\.u32\s*\)%r[0-9]*, \(%r[0-9]*\),/\1\2, \2,/' 'rewritten register'
 reject '0,/mov.u32.*%ctaid.x/s/;/; mov.u32 %r1, 0;/' 'multiple instructions'
 reject '0,/mov.u32.*%ctaid.x/s/^\(.*%ctaid.x;\)/\1\n\tmov.b64 {%r3, %r4}, 0;/' 'unexpected vector write'
+reject '0,/add.u64.*%SPL, 0;/s/%SPL, 0;/%SPL, 8;/' 'unexpected prologue'
+reject '0,/add.u64.*%SPL, 0;/s/\(add.u64.*%SPL, 0;\)/\1\n\t\1/' 'rewritten register'
 echo "Lean checked 60 CUDA entries. All altered launch controls failed."

@@ -5,6 +5,14 @@
 
 namespace sim::agents {
 
+// Keep both layouts in the entry kernel. Outlined lambdas copy the scene to the stack and emit
+// a call sequence outside the instruction set checked by tests/simulation/launch_ptx.lean.
+#ifdef __CUDACC__
+#define SIM_AGENT_INLINE __inline_hint__
+#else
+#define SIM_AGENT_INLINE
+#endif
+
 SIM_HD inline void copy_body(ReadBodies src, Bodies dst, const BodyConfig& cfg, int a) {
   for (int i = 3 * a; i < 3 * (a + 1); ++i) dst.pos[i] = src.pos[i];
   dst.facing[a] = src.facing[a];
@@ -62,7 +70,7 @@ void resolve_batch(const Exec& exec, const Environment& env, ReadFrame input, Ac
   auto* keys = ws.physics_keys;
   auto* phases = ws.phases;
   copy_cells(exec, g, input.cells, output.cells);
-  exec.each("resolve actions", g.worlds, 1, [=] SIM_DEVICE(int w, int) {
+  exec.each("resolve actions", g.worlds, 1, [=] SIM_DEVICE(int w, int) SIM_AGENT_INLINE {
     const auto scene = world(env, output, w);
     const auto before = input.bodies.world(w, env.agents, env.body);
     for (int i = 0; i < env.agents; ++i) copy_body(before, scene.bodies, env.body, i);
@@ -102,7 +110,7 @@ template <class Exec>
 void update_poses(const Exec& exec, const Environment& env, Frame output, AgentScratch* scratch, float* poses,
                   bool legacy_cells) {
   const int count = env.agents;
-  exec.each("settle poses", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
+  exec.each("settle poses", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) SIM_AGENT_INLINE {
     const size_t start = static_cast<size_t>(w) * count;
     if (!legacy_cells) {
       capsule::contacts(world(env, output, w), scratch + start, poses + start * kPoseWidth);
@@ -143,5 +151,7 @@ void step_batch(const Exec& exec, const Environment& env, ReadFrame input, Actio
   });
   if (analog.before && analog.legacy_cells) update_poses(exec, env, output, scratch, analog.after, true);
 }
+
+#undef SIM_AGENT_INLINE
 
 }  // namespace sim::agents
