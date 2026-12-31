@@ -98,6 +98,10 @@ The proof checks that the mean body temperature and the cell temperature cannot 
 The [shared cell tests](../../tests/agents/shared_heat_test.cpp) check slot order, signed transfers, and cell rounding.
 The checks also cover insulation and the energy available for shivering and voluntary heating.
 
+With sunlight, the model bounds the absorbed heat between zero and the input for full sunlight.
+It checks the heat balance of the body and the cell after this input.
+The [solar tests](../../tests/agents/solar_heat_test.cpp) check light transmission and the reported gain.
+
 An effort from 0 to 1 can consume only the fuel left after shivering, up to the active limit.
 Zero effort preserves the passive fuel budget.
 At fixed core and air temperatures, lower heat transfer cannot increase fuel demand in air colder than the target.

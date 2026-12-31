@@ -186,13 +186,21 @@ SIM_HD inline Medium medium(const Scene& s, int site, ThermalConfig model, float
   return {local, speed, ratio, conductance(speed, wet, model.insulation, ratio * static_cast<float>(count))};
 }
 
-SIM_HD inline float exchange(const Scene& s, int i, ThermalConfig model, Medium m, float effort, float* cost,
-                             float* report) {
+// Use the growth pass's incident light so every body under the same cover sees the same seasonal transmission.
+SIM_HD inline float absorbed(const Scene& s, int site, float solar) {
+  if (float_bits(solar) >= 0x7f800000U || solar == 0.f) return 0.f;
+  const float light = from_bf16(s.cells.light[site]);
+  return light > 0.f && light <= 1.f ? solar * light : 0.f;
+}
+
+SIM_HD inline float exchange(const Scene& s, int i, ThermalConfig model, Medium m, float sunlight, float effort,
+                             float* cost, float* report) {
   const auto& b = s.bodies;
   const auto fuel = metabolism(s.cfg, model, b.energy[i], b.body_temp[i], m.local, m.transfer, effort);
   b.energy[i] -= fuel.shiver;
   b.energy[i] -= fuel.active;
-  const float warm = b.body_temp[i] + fuel.generated;
+  float warm = b.body_temp[i] + fuel.generated;
+  if (sunlight > 0.f) warm += sunlight;
   const float loss = m.transfer * (warm - m.local);
   b.body_temp[i] = warm - loss;
   if (cost) *cost = fuel.active;
@@ -223,6 +231,8 @@ void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after
   auto* readings = heat.readings.empty() ? nullptr : heat.readings.data();
   const auto* effort = heat.effort.empty() ? nullptr : heat.effort.data();
   auto* active_cost = heat.active_cost.empty() ? nullptr : heat.active_cost.data();
+  const auto* solar = heat.solar.empty() ? nullptr : heat.solar.data();
+  auto* solar_gain = heat.solar_gain.empty() ? nullptr : heat.solar_gain.data();
   exec.each(
       "ventilate columns", env.grid.worlds, (env.grid.nx - 2) * (env.grid.nz - 2),
       [=] SIM_DEVICE(int w, int column) { ventilate(world(env, after, w), column, outdoor[w], direction[w], model); });
@@ -239,6 +249,7 @@ void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after
       if (!s.bodies.alive[i]) {
         const size_t slot = start + i;
         if (active_cost) active_cost[slot] = 0.f;
+        if (solar_gain) solar_gain[slot] = 0.f;
         if (readings) {
           for (int j = 0; j < kHeatWidth; ++j) readings[slot * kHeatWidth + j] = 0.f;
         }
@@ -256,6 +267,7 @@ void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after
       }
       const float lee = shelter(s.read(), s.bodies.pos + 3 * static_cast<size_t>(i), direction[w], model);
       const auto m = medium(s, site, model, lee, end - rank);
+      const float sunlight = solar ? absorbed(s, site, solar[w]) : 0.f;
       float total = 0.f;
       for (; rank < end; ++rank) {
         const int body = member(order, rank);
@@ -266,8 +278,9 @@ void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after
           report[0] = shelter(prior, prior.bodies.pos + 3 * static_cast<size_t>(body), direction[w], model);
           report[1] = lee;
         }
-        total += exchange(s, body, model, m, effort ? effort[slot] : 0.f, active_cost ? active_cost + slot : nullptr,
-                          report);
+        if (solar_gain) solar_gain[slot] = sunlight;
+        total += exchange(s, body, model, m, sunlight, effort ? effort[slot] : 0.f,
+                          active_cost ? active_cost + slot : nullptr, report);
         effects_detail::apply<true>(s, body, scratch[slot]);
       }
       // Round only the combined signed flux so that opposing transfers can cancel exactly.

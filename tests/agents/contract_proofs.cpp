@@ -173,6 +173,21 @@ void shared_exchange(z3::context& ctx) {
   prove("cell and group mean cannot cross", domain, (mean_after - cell_after) * (mean - cell) >= 0);
 }
 
+// Compare identical initial cores and paid metabolic heat, with and without an incident solar load.
+void solar_exchange(z3::context& ctx) {
+  const auto solar = ctx.real_const("solar"), light = ctx.real_const("light"), warm = ctx.real_const("warm");
+  const auto cell = ctx.real_const("cell"), ratio = ctx.real_const("capacity"), rate = ctx.real_const("transfer");
+  const auto valid = solar >= 0 && light >= 0 && light <= 1 && ratio > 0 && rate >= 0 && rate * (1 + ratio) <= 1;
+  const auto gain = solar * light;
+  const auto flux = rate * (warm + gain - cell);
+  const auto body_after = warm + gain - flux, cell_after = cell + ratio * flux;
+  prove("solar absorption is bounded by incident light", valid, gain >= 0 && gain <= solar);
+  prove("shared medium receives only sensible heat", valid,
+        ratio * body_after + cell_after == ratio * (warm + gain) + cell);
+  const auto without = warm - rate * (warm - cell);
+  prove("a fraction of the solar heat stays in the body", valid, body_after - without == (1 - rate) * gain);
+}
+
 void batch_offsets(z3::context& ctx) {
   const auto limit = ctx.int_val(std::numeric_limits<int>::max());
   const auto worlds = ctx.int_const("worlds"), w = ctx.int_const("world");
@@ -217,6 +232,7 @@ int main() {
     wind(ctx);
     exchange(ctx);
     shared_exchange(ctx);
+    solar_exchange(ctx);
     batch_offsets(ctx);
     signal_windows(ctx);
   } catch (const std::exception& error) {

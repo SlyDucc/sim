@@ -82,6 +82,8 @@ struct HeatExchange {
   ThermalConfig config{};
   std::span<const float> effort{};  // optional [worlds, agents], voluntary heating from 0 to 1
   std::span<float> active_cost{};   // optional [worlds, agents], energy spent on voluntary heating
+  std::span<const float> solar{};   // optional [worlds], body degrees per action at full light
+  std::span<float> solar_gain{};    // optional [worlds, agents], absorbed degrees before exchange
 };
 
 struct StepOptions {

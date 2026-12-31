@@ -214,6 +214,8 @@ Use the same device and [buffer ownership](#ownership) as the other step argumen
 | `readings` | Optional `[W,A,7]` float | Heat budget for this action |
 | `effort` | Optional `[W,A]` float input | Fraction of voluntary heating capacity to use |
 | `active_cost` | Optional `[W,A]` float output | Energy spent on voluntary heating |
+| `solar` | Optional `[W]` float input | Body temperature gain per action in full sunlight |
+| `solar_gain` | Optional `[W,A]` float output | Degrees absorbed from sunlight before exchange |
 
 Use finite temperatures. The shared `ThermalConfig` sets the wind speed in metres per second.
 Its `reach` is a positive number of cells smaller than both horizontal dimensions.
@@ -265,8 +267,17 @@ Sim limits finite commands to the range from 0 to 1. Missing and nonfinite comma
 
 The agent requests `effort * max_active` energy units and spends at most the energy left after shivering.
 This command works at any core temperature and can cause heat damage. Set `max_shiver` to zero to disable the reflex.
-Multiply the energy spent on maintenance, shivering, and voluntary heating by `heat_per_energy` to get total heat.
+Multiply the energy spent on maintenance, shivering, and voluntary heating by `heat_per_energy` to get metabolic heat.
 The optional `active_cost` output gives the actual expense for each body, even if you omit `readings`.
+
+To heat bodies with sunlight, supply a finite, nonnegative `solar` value for each world along with the weather arrays.
+Sim treats missing, negative, and nonfinite values as zero. Set the value to zero at night.
+The gain adds to metabolic heat before exchange. It costs no energy and does not change the light available to plants.
+
+Sim multiplies this input by the [light](material-physics.md#seasonal-daylight) stored at the body's cell.
+Only overhead layers reduce the light. A body at the water surface sees the light that reaches the surface.
+If no `Light` or `Life` pass runs, Sim uses the stored value. This includes steps with zero material ticks.
+The stored value is zero after a fresh reset.
 
 The body exchanges heat with its cell once per action, after the material ticks and before health changes.
 Wind increases the rate in air. Liquids use a separate rate. Insulation slows transfer in both directions.
@@ -277,16 +288,16 @@ By default, bodies in the same cell exchange heat in slot order.
 
 Set `ThermalConfig::simultaneous` to true to give all live occupants the same initial cell temperature.
 The transfer rate then accounts for the total heat capacity of those bodies.
-Each body pays for its own heat. Sim adds the signed transfers and rounds the new cell temperature once.
+Each body pays for its own metabolic heat. Sim adds the signed transfers and rounds the new cell temperature once.
 The heat that remains in the cell can warm the occupants on later steps.
 
-Slots that started dead have zero readings and zero active cost.
+Slots that started dead have zero readings, active cost, and solar gain.
 
 | Column | Reading |
 | :--- | :--- |
 | 0, 1 | Wind protection before and after the step, from 0 to 1 |
 | 2 | Local temperature before exchange |
-| 3 | Total heat generated in degrees of body temperature |
+| 3 | Metabolic heat generated in degrees of body temperature |
 | 4 | Heat lost in degrees of body temperature. A negative loss means the cell warmed the body. |
 | 5 | Energy spent on automatic shivering only |
 | 6 | Local wind speed |
@@ -298,6 +309,7 @@ The [native tests](../../tests/agents/environment_test.cpp) check reset coverage
 The [action test](../../tests/agents/action_domain_test.cpp) checks every binary32 encoding.
 The [CUDA test](../../tests/agents/action_domain_test.cu) checks the same domain on the device.
 The [heat tests](../../tests/agents/heat_test.cpp) compare shelter materials, openings, water, and shared rooms.
+The [solar tests](../../tests/agents/solar_heat_test.cpp) check the light clock, overhead cover, and heat budget.
 
 The optional [Z3 checks](../../tests/agents/contract_proofs.cpp) cover the index bounds and reset placement.
 They also check that movement blocks are disjoint and paired moves preserve the eight parcels in a block.
