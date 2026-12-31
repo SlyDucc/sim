@@ -93,8 +93,15 @@ They also check the integer indices of each group of up to 32 channels in the si
 
 For [body heat exchange](agent-interface.md#body-heat-exchange), the model checks the signed heat balance.
 The temperature difference cannot change sign when conductance is at most `1 / (1 + body capacity / cell capacity)`.
-The checks also cover insulation and the energy available for shivering.
-They exclude floating-point rounding and transfers between cells.
+For simultaneous exchange, use the sum of the body capacities in the same bound.
+The proof checks that the mean body temperature and the cell temperature cannot cross.
+The [shared cell tests](../../tests/agents/shared_heat_test.cpp) check slot order, signed transfers, and cell rounding.
+The checks also cover insulation and the energy available for shivering and voluntary heating.
+
+An effort from 0 to 1 can consume only the fuel left after shivering, up to the active limit.
+Zero effort preserves the passive fuel budget.
+At fixed core and air temperatures, lower heat transfer cannot increase fuel demand in air colder than the target.
+These checks use real arithmetic and exclude floating-point rounding and transfers between cells.
 
 For path weights from zero to one, the combined protection cannot exceed the direct wind shadow.
 An open path leaves some wind. An isolated block gives half of the direct protection.

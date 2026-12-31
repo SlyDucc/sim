@@ -147,6 +147,124 @@ void signed_exchange() {
   check(f.step() < hot, "forced convection failed in hot air");
 }
 
+void regulation() {
+  Winter f;
+  f.model.loss_response = true;
+  f.model.max_shiver = 0.5f;
+  f.start.bodies.body_temp[0] = 7.f;
+  const auto supply = f.start.bodies.energy[0];
+  const float outside = f.step(), open = f.readings[5];
+  check(0 < open && open < f.model.max_shiver, "loss response saturated in ordinary winter air");
+  check(std::abs(supply - f.end.bodies.energy[0] - f.readings[3]) < 1e-5f, "charged the wrong amount for heat");
+  f.set(4, 1, 5, "wood");
+  const float single = f.step(), behind = f.readings[5];
+  f.set(4, 1, 4, "wood");
+  f.set(4, 1, 6, "wood");
+  check(f.step() > single && single > outside, "extra fuel erased the thermal benefit of a wall");
+  check(f.readings[5] < behind && behind < open, "shelter did not reduce heating costs at the same core temperature");
+  f.model.max_shiver = 0.01f;
+  f.step();
+  check(f.readings[5] == 0.01f, "shivering exceeded capacity");
+  f.model.max_shiver = 0.5f;
+  f.start.bodies.energy[0] = 0.3125f;
+  f.step();
+  check(f.readings[5] == 0.0625f && f.end.bodies.energy[0] == 0.f, "spent unfunded fuel");
+  f.model.heat_per_energy = 0;
+  f.step();
+  check(f.readings[3] == 0 && f.readings[5] == 0, "shivering without heat conversion");
+  f.model.heat_per_energy = 1;
+  f.ambient[0] = 30.f;
+  std::fill_n(f.start.cells.temp, f.env.grid.n, sim::to_bf16(f.ambient[0]));
+  f.step();
+  check(f.readings[5] == 0, "shivering despite a warm environment");
+}
+
+void voluntary_heat() {
+  Winter f;
+  f.model.loss_response = true;
+  f.model.insulation = 1.f;
+  f.model.heat_per_energy = 0.5f;
+  f.model.max_active = 0.5f;
+  std::array<float, 2> effort{0.75f, 1.f}, cost{-1.f, -1.f};
+  const auto step = [&] { f.advance({f.ambient, f.wind, f.readings, f.model, effort, cost}); };
+  f.start.bodies.body_temp[0] = 45.f;
+  step();
+  check(cost[0] == 0.375f && cost[1] == 0.f, "incorrect voluntary heating cost");
+  check(f.end.bodies.energy[0] == 99.375f && f.readings[5] == 0.f, "heated without paying, or charged twice");
+  check(f.readings[3] == 0.3125f && f.end.bodies.body_temp[0] == 45.3125f, "incorrect active heat conversion");
+  check(f.end.bodies.health[0] < f.env.body.max_health, "active heating bypassed heat damage");
+  const auto expected = f.b;
+  f.advance({f.ambient, f.wind, {}, f.model, effort});
+  check(f.b == expected, "requesting a heat budget changed the physical outcome");
+
+  f.model.loss_response = false;
+  f.model.max_shiver = 0.125f;
+  f.start.bodies.body_temp[0] = 5.f;
+  f.start.bodies.energy[0] = 0.5f;
+  step();
+  check(f.readings[5] == 0.125f && cost[0] == 0.125f, "active heating stole fuel from shivering");
+  check(f.end.bodies.energy[0] == 0.f && f.readings[3] == 0.25f, "active heating exceeded available energy");
+  f.start.bodies.energy[0] = 0.125f;
+  step();
+  check(cost[0] == 0.f && f.readings[3] == 0.0625f && f.readings[5] == 0.f, "unfunded heat");
+  f.start.bodies.energy[0] = 10.f;
+  f.model.heat_per_energy = 0.f;
+  step();
+  check(cost[0] == 0.f && f.readings[3] == 0.f && f.end.bodies.energy[0] == 9.75f, "fuel spent with heat disabled");
+}
+
+void voluntary_replay() {
+  Winter f;
+  f.model.loss_response = true;
+  f.step();
+  const auto baseline = f.b;
+  const auto readings = f.readings;
+  std::array<float, 2> effort{1.f, 1.f}, cost{};
+  const auto step = [&] { f.advance({f.ambient, f.wind, f.readings, f.model, effort, cost}); };
+  step();
+  check(cost[0] == 0.f && f.b == baseline && f.readings == readings, "heating enabled by default");
+  f.model.max_active = 2.f;
+  f.advance({f.ambient, f.wind, f.readings, f.model, {}, cost});
+  check(cost[0] == 0.f && f.b == baseline && f.readings == readings, "missing effort changed passive replay");
+  for (float value : {0.f, -0.5f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
+    effort[0] = value;
+    step();
+    check(cost[0] == 0.f && f.b == baseline && f.readings == readings, "invalid or idle effort changed passive replay");
+  }
+  effort[0] = 1.5f;
+  const auto site = f.env.grid.index(5, 1, 5);
+  const auto before = sim::from_bf16(f.end.cells.temp[site]);
+  step();
+  check(cost[0] == 2.f && f.readings[5] == readings[5], "bad active cap or changed passive cost");
+  check(f.readings[3] == readings[3] + cost[0], "missing active heat from generation budget");
+  const auto deposited = sim::from_bf16(f.end.cells.temp[site]) - before;
+  const auto loss = f.readings[4] - readings[4];
+  check(loss > 0.f && deposited > 0.f && std::abs(deposited - 4.f * loss) < 0.125f, "unbalanced active heat deposit");
+}
+
+void voluntary_batch() {
+  sim::Environment env{sim::make_grid(8, 6, 8, 3), 2};
+  std::vector<std::byte> a(sim::state_bytes(env)), b(a.size()), work(sim::environment_bytes(env));
+  const auto start = sim::bind_state(env, a), end = sim::bind_state(env, b);
+  std::array<float, size_t{6} * sim::kMotionWidth> motion{};
+  std::array<uint8_t, 6> interactions{};
+  std::array<float, 6> signal{}, cost{}, effort{0.f, 0.25f, 0.5f, 0.75f, 1.f, -1.f};
+  const std::array<float, 3> air{};
+  const std::array<int32_t, 3> wind{};
+  const sim::ThermalConfig model{.reach = 3, .insulation = 1.f, .max_active = 0.5f};
+  sim::reset(env, start, {}, work);
+  for (int turn = 0; turn < 3; ++turn) {
+    sim::step(env, start.read(), {motion, interactions, signal}, end, 0, work,
+              {.heat = {air, wind, {}, model, effort, cost}});
+    for (size_t i = 0; i < effort.size(); ++i) {
+      const float expected = 0.5f * std::max(0.f, effort[i]);
+      check(cost[i] == expected && end.bodies.energy[i] == 99.75f - expected, "fuel moved between slots or worlds");
+      check(end.bodies.body_temp[i] == 20.25f + expected, "heat moved between slots or worlds");
+    }
+    std::rotate(effort.begin(), effort.begin() + 2, effort.end());
+  }
+}
+
 void fuel() {
   Winter f;
   f.start.bodies.body_temp[0] = 5.f;
@@ -226,6 +344,16 @@ void validation() {
   rejects([&] { f.advance({{}, f.wind}); });
   rejects([&] { f.advance({f.ambient, f.wind, f.signal}); });
   rejects([&] { f.advance({std::span<const float>(f.readings).first(1), f.wind, f.readings}); });
+  rejects([&] { f.advance({.effort = f.signal}); });
+  rejects([&] { f.advance({.active_cost = f.signal}); });
+  rejects([&] { f.advance({f.ambient, f.wind, f.readings, f.model, f.ambient}); });
+  rejects([&] { f.advance({f.ambient, f.wind, f.readings, f.model, {}, f.ambient}); });
+  rejects([&] { f.advance({f.ambient, f.wind, f.readings, f.model, f.signal, f.signal}); });
+  f.model.max_active = -1.f;
+  rejects([&] { f.step(); });
+  f.model.max_active = std::numeric_limits<float>::infinity();
+  rejects([&] { f.step(); });
+  f.model.max_active = 0.f;
   f.model.airflow = static_cast<sim::Airflow>(255);
   rejects([&] { f.step(); });
   f.model.airflow = sim::Airflow::Ventilated;
@@ -249,6 +377,10 @@ int main() {
     wind_and_material();
     airflow();
     signed_exchange();
+    regulation();
+    voluntary_heat();
+    voluntary_replay();
+    voluntary_batch();
     fuel();
     openings();
     validation();

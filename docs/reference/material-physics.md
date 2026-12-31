@@ -85,6 +85,7 @@ The [generation tests](../../tests/worlds/generation_test.cpp) run every preset 
 | `washes` | The same ridges and pools as `valleys`, with sand and patches of soil over rock |
 | `patchwork` | Set `region_side` to at least 8 cells, default 16. Sim uses all biomes when `region_biomes` is empty. |
 | `flat_forage`, `flat_distractors` | Flat terrain with food |
+| `wind_plain` | Level soil over rock with loose wood and food |
 | `blank`, `empty` | Both start with air inside bedrock. `empty` adds a soil floor. |
 | `water_cycle`, `fire_cycle`, `plant_cycle`, `support_collapse`, `powder_flow` | Physics scenes |
 | `stage2` | `agents` sets the spawn count. With `per_cue = 10`, Sim places 10 fruit and 10 seeds. |
@@ -99,6 +100,14 @@ Set `breach_width` to 1 or 2 for `building`, or `ledge_height` to 2 or 3 for `st
 Only presets in `sim::environment_names()` support `extra_food_density`.
 This option sets the target number of extra food items per interior column. The default is zero.
 The optional `edible` table marks existing food by material ID.
+
+### Wind plain
+
+The [plain](../../src/worlds/generation/biomes.cpp) starts with no roof or wall.
+Crops and wood occupy at most one layer on the soil. Extra food also goes on the soil.
+The seed chooses a set of alternate rows and columns for the wood.
+The empty lanes on each side let wind flow around a block from all four directions.
+Agents can move the wood or dig through the soil.
 
 ### Groves, valleys, and washes
 

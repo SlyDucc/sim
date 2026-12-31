@@ -196,6 +196,34 @@ void check_grids() {
   }
 }
 
+void check_wind_plain() {
+  const auto g = sim::make_grid(32, 16, 24);
+  sim::Worlds world(g);
+  const auto wood = sim::material_id("wood");
+  for (int seed = 0; seed < 32; ++seed) {
+    const auto cells = world.cells();
+    sim::generate_world(g, cells, seed, {.preset = "wind_plain", .extra_food_density = seed % 2 ? 1. : 0.});
+    std::vector<bool> rows(g.nx), cols(g.nz);
+    int blocks = 0;
+    for (int x = 1; x < g.nx - 1; ++x) {
+      for (int z = 1; z < g.nz - 1; ++z) {
+        const auto at = [&](int y) { return cells.material[g.index(x, y, z)]; };
+        check(at(1) == sim::material_id("rock") && at(2) == sim::material_id("soil"), "uneven plain");
+        for (int y = 4; y < g.ny - 1; ++y) check(at(y) == sim::material_id("air"), "plain exceeds one level");
+        if (at(3) == wood) {
+          rows[x] = cols[z] = true;
+          ++blocks;
+        }
+      }
+    }
+    for (const auto& axis : {rows, cols}) {
+      for (size_t i = 1; i < axis.size(); ++i) check(!axis[i] || !axis[i - 1], "wood blocked a bypass lane");
+    }
+    check(blocks > 3, "missing construction material");
+    for (auto count : stock({cells.material, static_cast<size_t>(g.n)})) check(count > 0, "missing food");
+  }
+}
+
 int check_variation(std::string_view name) {
   const auto names = sim::environment_names();
   check(std::ranges::find(names, name) != names.end(), "missing habitat environment");
@@ -311,6 +339,7 @@ void check_renewal(std::string_view name) {
 }  // namespace
 
 int main() try {
+  check_wind_plain();
   check_wash_planting();
   check_grids();
   const int groves = check_variation("groves");

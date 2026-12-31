@@ -69,6 +69,9 @@ struct ThermalConfig {
   float heat_per_energy = 1.f;  // body degrees per reserve unit
   float max_shiver = 0.25f;     // extra reserve units per action at maximum cold stress
   Airflow airflow = Airflow::Ventilated;
+  bool loss_response = false;  // Account for heat transfer at the target temperature when regulating fuel use.
+  bool simultaneous = false;   // Bodies sharing a cell sample it together and deposit their combined flux once.
+  float max_active = 0.f;      // Additional reserve units per action at full voluntary heating effort.
 };
 
 inline constexpr int kHeatWidth = 7;
@@ -77,6 +80,8 @@ struct HeatExchange {
   std::span<const int32_t> direction{};  // [worlds], wind travels along +x, -x, +z or -z
   std::span<float> readings{};           // optional [worlds, agents, kHeatWidth], see agent-interface.md
   ThermalConfig config{};
+  std::span<const float> effort{};  // optional [worlds, agents], voluntary heating from 0 to 1
+  std::span<float> active_cost{};   // optional [worlds, agents], energy spent on voluntary heating
 };
 
 struct StepOptions {

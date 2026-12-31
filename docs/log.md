@@ -103,3 +103,7 @@ This file records chronological updates to the `docs/` Open Knowledge Format (`O
 - Updated the [proof coverage](reference/physics-verification.md#proof-coverage) for heat and the two new CUDA passes.
 - Described [wind around barriers](reference/agent-interface.md#body-heat-exchange) and the bounds on wind protection.
 - Added [air exchange through open sides](reference/agent-interface.md#body-heat-exchange) and its bounds.
+- Added the [wind plain](reference/material-physics.md#wind-plain) and its initial height and spacing checks.
+- Described [fuel use in cold air](reference/agent-interface.md#body-heat-exchange) and its verification.
+- Added [voluntary heating](reference/agent-interface.md#body-heat-exchange), its fuel limits and replay inputs.
+- Described [simultaneous heat exchange](reference/agent-interface.md#body-heat-exchange) in a shared cell.

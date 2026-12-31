@@ -189,6 +189,19 @@ void scatter_equal(Terrain& t, const std::array<std::string_view, 3>& names, int
   for (int i = 0; i < 3; ++i) t.scatter(t.dry(), names[i], total / 3 + (i < total % 3));
 }
 
+void wind_plain(Terrain& t) {
+  t.ground(std::vector<int>(t.wet.size(), 2), "soil", "rock");
+  const int usable = static_cast<int>(t.columns.size()) - 1;
+  const int food = std::min(t.count(0.04, 3, 48), usable);
+  scatter_equal(t, {"plant", "fruit", "seed"}, food);
+  // Empty parallel rows let air pass on both sides of every initial windbreak, whichever way the wind blows.
+  const int row = t.rng.integer(0, 2);
+  const int col = t.rng.integer(0, 2);
+  auto sites = t.dry();
+  std::erase_if(sites, [&](int c) { return (c / t.grid.nz) % 2 != row || (c % t.grid.nz) % 2 != col; });
+  t.scatter(sites, "wood", std::min(t.count(0.10, 1, 144), usable - food));
+}
+
 void flat(Terrain& t, bool distractors) {
   t.ground(std::vector<int>(t.wet.size(), 2));
   const int usable = static_cast<int>(t.columns.size()) - 1;
@@ -218,6 +231,10 @@ void biome(WorldCanvas world, std::string_view name) {
   } else if (name == "highlands") {
     highlands(terrain);
     saturation = 0.38f;
+  } else if (name == "wind_plain") {
+    wind_plain(terrain);
+    steps = 0;
+    saturation = 0.45f;
   } else if (name == "flat_forage" || name == "flat_distractors") {
     flat(terrain, name == "flat_distractors");
     steps = 0;

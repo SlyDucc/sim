@@ -263,19 +263,23 @@ agents::Workspace agents::check_step(const Environment& env, ReadFrame input, Ac
     ranges.span(motion.effort, shape.agents, true);
   }
   const auto& heat = options.heat;
-  if (!heat.outdoor.empty() || !heat.direction.empty() || !heat.readings.empty()) {
+  if (!heat.outdoor.empty() || !heat.direction.empty() || !heat.readings.empty() || !heat.effort.empty() ||
+      !heat.active_cost.empty()) {
     const auto& model = heat.config;
     require(model.reach > 0 && model.reach < std::min(env.grid.nx, env.grid.nz), "invalid wind reach");
     require(model.wind_speed >= 0 && std::isfinite(model.wind_speed), "invalid wind speed");
     require(model.insulation >= 0 && model.insulation <= 1, "invalid insulation");
     require(model.heat_per_energy >= 0 && std::isfinite(model.heat_per_energy), "invalid metabolic heat");
     require(model.max_shiver >= 0 && std::isfinite(model.max_shiver), "invalid shivering cost");
+    require(model.max_active >= 0 && std::isfinite(model.max_active), "invalid active heating cost");
     require(
         model.airflow == Airflow::SingleRay || model.airflow == Airflow::Bypass || model.airflow == Airflow::Ventilated,
         "invalid airflow model");
     ranges.span(heat.outdoor, shape.worlds);
     ranges.span(heat.direction, shape.worlds);
     ranges.span(heat.readings, shape.agents * kHeatWidth, true);
+    ranges.span(heat.effort, shape.agents, true);
+    ranges.span(heat.active_cost, shape.agents, true);
   }
   ranges.check();
   return Layout{workspace.data()}.workspace(env);

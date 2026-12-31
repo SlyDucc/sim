@@ -1,6 +1,7 @@
 // Exchange heat between living bodies, the local medium, and a seasonal outdoor reservoir.
 #pragma once
 
+#include "agents/actions.h"
 #include "agents/reset.h"
 #include "chemistry/temperature.h"
 
@@ -95,15 +96,29 @@ SIM_HD inline void ventilate(const Scene& s, int column, float outdoor, int dire
 }
 
 struct Heating {
-  float generated, shiver;
+  float generated, shiver, active;
 };
 
-SIM_HD inline Heating metabolism(const BodyConfig& body, ThermalConfig model, float reserve, float core) {
+SIM_HD inline Heating metabolism(const BodyConfig& body, ThermalConfig model, float reserve, float core, float local,
+                                 float transfer, float effort) {
   // Actions have already debited maintenance. Only the funded part of that cost can become heat.
   const float paid = effects_detail::clip(body.life_cost + fminf(reserve, 0.f), body.life_cost);
-  const float demand = effects_detail::clip((body.initial_temp - core) * 0.1f, 1.f);
-  const float extra = model.heat_per_energy > 0 ? fminf(fmaxf(reserve, 0.f), model.max_shiver * demand) : 0.f;
-  return {(paid + extra) * model.heat_per_energy, extra};
+  const float rate = model.heat_per_energy;
+  if (rate <= 0.f) return {};
+  const float error = body.initial_temp - core;
+  float request;
+  if (model.loss_response) {
+    // Replace a fraction of the ongoing deficit. Full compensation would erase the cost of prolonged exposure.
+    const float deficit = transfer * (body.initial_temp - local) - paid * rate + 0.01f * error;
+    request = fminf(model.max_shiver, 0.2f * fmaxf(deficit, 0.f) / rate);
+  } else {
+    request = model.max_shiver * effects_detail::clip(error * 0.1f, 1.f);
+  }
+  const float shiver = fminf(fmaxf(reserve, 0.f), request);
+  // The voluntary command has no thermostat. It can spend only the fuel left after the reflex.
+  const float demand = model.max_active * fmaxf(action_detail::control(effort), 0.f);
+  const float active = fminf(fmaxf(reserve - shiver, 0.f), demand);
+  return {(paid + shiver + active) * rate, shiver, active};
 }
 
 // Put insulation in series with the fluid film. The equilibrium bound prevents a hot and cold pair crossing.
@@ -121,30 +136,83 @@ SIM_HD inline float capacity_ratio(const Chemistry& chem, int material) {
   return cell > 0 ? body / cell : 0.f;
 }
 
-SIM_HD inline void exchange(const Scene& s, int i, ThermalConfig model, float lee, uint32_t seed, float* report) {
+SIM_HD inline int location(const Scene& s, int i) {
+  const auto* pos = s.bodies.pos + 3 * static_cast<size_t>(i);
+  return s.grid.index(pos[0], pos[1], pos[2]);
+}
+
+// Give signed fluxes a canonical summation order even if the caller permutes three or more bodies.
+SIM_HD inline bool precedes(const Scene& s, const float* effort, int i, int j) {
   const auto& b = s.bodies;
-  const auto* pos = b.pos + 3 * static_cast<size_t>(i);
-  const int site = s.grid.index(pos[0], pos[1], pos[2]);
+  if (!b.alive[i] || !b.alive[j]) return b.alive[i] && !b.alive[j];
+  const int a = location(s, i);
+  const int c = location(s, j);
+  if (a != c) return a < c;
+  if (float_bits(b.body_temp[i]) != float_bits(b.body_temp[j])) {
+    return float_bits(b.body_temp[i]) < float_bits(b.body_temp[j]);
+  }
+  if (float_bits(b.energy[i]) != float_bits(b.energy[j])) return float_bits(b.energy[i]) < float_bits(b.energy[j]);
+  return effort && float_bits(effort[i]) < float_bits(effort[j]);
+}
+
+// Contact resolution has consumed the action order. Keep lift and crush in their original body slots.
+SIM_HD inline void order_contacts(const Scene& s, const float* effort, AgentScratch* work) {
+  for (int i = 0; i < s.agents; ++i) {
+    int rank = i;
+    while (rank > 0 && precedes(s, effort, i, work[rank - 1].order)) {
+      work[rank].order = work[rank - 1].order;
+      --rank;
+    }
+    work[rank].order = i;
+  }
+}
+
+SIM_HD inline int member(const AgentScratch* order, int rank) { return order ? order[rank].order : rank; }
+
+struct Medium {
+  float local;
+  float speed;
+  float ratio;
+  float transfer;
+};
+
+SIM_HD inline Medium medium(const Scene& s, int site, ThermalConfig model, float lee, int count) {
   const int material = s.chem.id(s.cells.material[site]);
   const bool wet = s.chem.state[material] == kLiquid;
   const float speed = wet ? 0.f : local_speed(model, lee);
-  const auto fuel = metabolism(s.cfg, model, b.energy[i], b.body_temp[i]);
-  b.energy[i] -= fuel.shiver;
-  const float warm = b.body_temp[i] + fuel.generated;
   const float local = from_bf16(s.cells.temp[site]);
   const float ratio = capacity_ratio(s.chem, material);
-  const float loss = conductance(speed, wet, model.insulation, ratio) * (warm - local);
+  // Bound exchange against the combined thermal capacity of all bodies in contact with the same fluid.
+  return {local, speed, ratio, conductance(speed, wet, model.insulation, ratio * static_cast<float>(count))};
+}
+
+SIM_HD inline float exchange(const Scene& s, int i, ThermalConfig model, Medium m, float effort, float* cost,
+                             float* report) {
+  const auto& b = s.bodies;
+  const auto fuel = metabolism(s.cfg, model, b.energy[i], b.body_temp[i], m.local, m.transfer, effort);
+  b.energy[i] -= fuel.shiver;
+  b.energy[i] -= fuel.active;
+  const float warm = b.body_temp[i] + fuel.generated;
+  const float loss = m.transfer * (warm - m.local);
   b.body_temp[i] = warm - loss;
-  // The same signed flux heats the cell. Stochastic rounding retains small transfers to high-capacity liquids in mean.
-  if (loss != 0.f) s.cells.temp[site] = stochastic_temp(local + ratio * loss, site, seed);
+  if (cost) *cost = fuel.active;
   if (report) {
-    report[2] = local;
+    report[2] = m.local;
     report[3] = fuel.generated;
     report[4] = loss;
     report[5] = fuel.shiver;
-    report[6] = speed;
+    report[6] = m.speed;
   }
+  return loss;
 }
+
+// Keep both layouts in the kernel checked by tests/simulation/launch_ptx.lean.
+// An outlined callback copies the captured environment to a thread-local frame.
+#ifdef __CUDACC__
+#define SIM_HEAT_INLINE __inline_hint__
+#else
+#define SIM_HEAT_INLINE
+#endif
 
 template <class Exec>
 void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after, AgentScratch* scratch, bool capsules,
@@ -153,33 +221,61 @@ void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after
   const auto* direction = heat.direction.data();
   const auto model = heat.config;
   auto* readings = heat.readings.empty() ? nullptr : heat.readings.data();
+  const auto* effort = heat.effort.empty() ? nullptr : heat.effort.data();
+  auto* active_cost = heat.active_cost.empty() ? nullptr : heat.active_cost.data();
   exec.each(
       "ventilate columns", env.grid.worlds, (env.grid.nx - 2) * (env.grid.nz - 2),
       [=] SIM_DEVICE(int w, int column) { ventilate(world(env, after, w), column, outdoor[w], direction[w], model); });
-  // One worker per world also orders deposits when two capsule centers occupy the same cell.
-  exec.each("exchange body heat", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
+  // Each world has one writer. A pair can accumulate directly because addition is commutative.
+  exec.each("exchange body heat", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) SIM_HEAT_INLINE {
     const auto s = world(env, after, w);
     const size_t start = static_cast<size_t>(w) * env.agents;
     if (!capsules) cell_contacts(s, scratch + start);
-    for (int i = 0; i < env.agents; ++i) {
-      float* report = readings ? readings + (start + i) * kHeatWidth : nullptr;
+    auto* order = model.simultaneous && env.agents > 2 ? scratch + start : nullptr;
+    if (order) order_contacts(s, effort ? effort + start : nullptr, order);
+    int rank = 0;
+    while (rank < env.agents) {
+      const int i = member(order, rank);
       if (!s.bodies.alive[i]) {
-        if (report) {
-          for (int j = 0; j < kHeatWidth; ++j) report[j] = 0.f;
+        const size_t slot = start + i;
+        if (active_cost) active_cost[slot] = 0.f;
+        if (readings) {
+          for (int j = 0; j < kHeatWidth; ++j) readings[slot * kHeatWidth + j] = 0.f;
         }
+        ++rank;
         continue;
       }
-      const size_t pos = 3 * static_cast<size_t>(i);
-      const float lee = shelter(s.read(), s.bodies.pos + pos, direction[w], model);
-      if (report) {
-        const auto prior = world(env, before, w);
-        report[0] = shelter(prior, prior.bodies.pos + pos, direction[w], model);
-        report[1] = lee;
+      const int site = location(s, i);
+      int end = rank + 1;
+      if (model.simultaneous) {
+        while (end < env.agents) {
+          const int next = member(order, end);
+          if (!s.bodies.alive[next] || location(s, next) != site) break;
+          ++end;
+        }
       }
-      exchange(s, i, model, lee, after.keys[w].a, report);
-      effects_detail::apply<true>(s, i, scratch[start + i]);
+      const float lee = shelter(s.read(), s.bodies.pos + 3 * static_cast<size_t>(i), direction[w], model);
+      const auto m = medium(s, site, model, lee, end - rank);
+      float total = 0.f;
+      for (; rank < end; ++rank) {
+        const int body = member(order, rank);
+        const size_t slot = start + body;
+        float* report = readings ? readings + slot * kHeatWidth : nullptr;
+        if (report) {
+          const auto prior = world(env, before, w);
+          report[0] = shelter(prior, prior.bodies.pos + 3 * static_cast<size_t>(body), direction[w], model);
+          report[1] = lee;
+        }
+        total += exchange(s, body, model, m, effort ? effort[slot] : 0.f, active_cost ? active_cost + slot : nullptr,
+                          report);
+        effects_detail::apply<true>(s, body, scratch[slot]);
+      }
+      // Round only the combined signed flux so that opposing transfers can cancel exactly.
+      if (total != 0.f) s.cells.temp[site] = stochastic_temp(m.local + m.ratio * total, site, after.keys[w].a);
     }
   });
 }
+
+#undef SIM_HEAT_INLINE
 
 }  // namespace sim::agents::heat

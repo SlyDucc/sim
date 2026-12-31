@@ -117,7 +117,13 @@ Compare pose offsets as well as cell coordinates. Two agents in adjacent cells c
 If commands differ, compare how the client reads the previous frame and chooses its commands.
 
 For [body heat exchange](agent-interface.md#body-heat-exchange), record the configuration and both weather arrays.
+If you supply voluntary heating commands, record `HeatExchange::effort` separately from the digging command.
+Compare the energy spent on voluntary heating as well as the heat budget.
 Keep the heat that the bodies deposit in the cells. The rounding draw uses the local cell index and next world key.
+
+Leave `ThermalConfig::simultaneous` false to replay transfers in body slot order.
+When it is true, Sim rounds the sum of the transfers once per cell.
+For three or more bodies, Sim groups the contacts by cell and orders them by core temperature, energy, and effort.
 
 For the original model, round `0.85 * body_temp` and `0.15 * cell_temp` to `float32` before adding them.
 Round the product of the temperature excess and the damage rate before adding contact damage.

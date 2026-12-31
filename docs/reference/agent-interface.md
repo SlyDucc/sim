@@ -212,6 +212,8 @@ Use the same device and [buffer ownership](#ownership) as the other step argumen
 | `outdoor` | `[W]` float | Outdoor air temperature in degrees Celsius |
 | `direction` | `[W]` signed 32-bit integer | Wind travels along `+x`, `-x`, `+z`, or `-z` for codes 0 to 3 |
 | `readings` | Optional `[W,A,7]` float | Heat budget for this action |
+| `effort` | Optional `[W,A]` float input | Fraction of voluntary heating capacity to use |
+| `active_cost` | Optional `[W,A]` float output | Energy spent on voluntary heating |
 
 Use finite temperatures. The shared `ThermalConfig` sets the wind speed in metres per second.
 Its `reach` is a positive number of cells smaller than both horizontal dimensions.
@@ -246,28 +248,47 @@ The [transfer limit](../../src/chemistry/temperature.h) includes the resistance 
 The model uses a film coefficient of 8 watts per square metre per kelvin.
 Wood slows heat loss more than metal at the same thickness.
 
-The paid part of `life_cost` generates heat. A body colder than `initial_temp` can spend extra energy to shiver.
-Demand increases with the temperature deficit up to `max_shiver` at a deficit of 10 degrees.
-The body spends at most its remaining energy. A zero `heat_per_energy` disables both sources.
+The paid part of `life_cost` generates heat. The other action costs do not generate heat.
+A body can spend extra energy to shiver up to `max_shiver` or its remaining energy, whichever is lower.
+A zero `heat_per_energy` disables all metabolic heating and its extra costs.
 
-The other action costs do not generate heat.
+By default, demand increases with the core temperature deficit up to `max_shiver` at a deficit of 10 degrees.
+Set `ThermalConfig::loss_response` to true to make the cost respond to local heat loss.
+The body estimates heat loss at `initial_temp` with the same transfer rate as the actual exchange.
+It subtracts the heat from maintenance and adds 1% of the difference between `initial_temp` and core temperature.
+Shivering supplies 20% of a positive deficit, subject to the fuel limits.
+At the same core temperature, shelter can reduce fuel use before the body warms up.
+
+To let each agent generate extra heat, set `ThermalConfig::max_active` to a positive energy limit per action.
+The default is zero. Give each body a command in `HeatExchange::effort`, independent of digging effort.
+Sim limits finite commands to the range from 0 to 1. Missing and nonfinite commands give zero effort.
+
+The agent requests `effort * max_active` energy units and spends at most the energy left after shivering.
+This command works at any core temperature and can cause heat damage. Set `max_shiver` to zero to disable the reflex.
+Multiply the energy spent on maintenance, shivering, and voluntary heating by `heat_per_energy` to get total heat.
+The optional `active_cost` output gives the actual expense for each body, even if you omit `readings`.
 
 The body exchanges heat with its cell once per action, after the material ticks and before health changes.
 Wind increases the rate in air. Liquids use a separate rate. Insulation slows transfer in both directions.
 Set `insulation` from 0 to 1 to block that fraction of the transfer in still air.
 
-Each body has the heat capacity of four air cells. Bodies in the same cell exchange heat in slot order.
-The model uses simulation units for heat production and transfer rates.
+Each body has the heat capacity of four air cells. The model uses simulation units for heat production and transfer rates.
+By default, bodies in the same cell exchange heat in slot order.
 
-Slots that started dead have zero readings.
+Set `ThermalConfig::simultaneous` to true to give all live occupants the same initial cell temperature.
+The transfer rate then accounts for the total heat capacity of those bodies.
+Each body pays for its own heat. Sim adds the signed transfers and rounds the new cell temperature once.
+The heat that remains in the cell can warm the occupants on later steps.
+
+Slots that started dead have zero readings and zero active cost.
 
 | Column | Reading |
 | :--- | :--- |
 | 0, 1 | Wind protection before and after the step, from 0 to 1 |
 | 2 | Local temperature before exchange |
-| 3 | Heat generated in degrees of body temperature |
+| 3 | Total heat generated in degrees of body temperature |
 | 4 | Heat lost in degrees of body temperature. A negative loss means the cell warmed the body. |
-| 5 | Energy spent on shivering |
+| 5 | Energy spent on automatic shivering only |
 | 6 | Local wind speed |
 
 ## Verification scope
