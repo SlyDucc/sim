@@ -13,7 +13,7 @@ extract() {
 }
 
 extract "$out" >"$out/DeviceLaunch.lean"
-test "$(grep -c '^theorem ' "$out/DeviceLaunch.lean")" = 119
+test "$(grep -c '^theorem ' "$out/DeviceLaunch.lean")" = 123
 lean -DwarningAsError=true "$out/DeviceLaunch.lean"
 
 # Keep the instructions valid so the failure must come from the corresponding Lean equation.
@@ -56,4 +56,4 @@ reject '0,/mov.u32.*%ctaid.x/s/;/; mov.u32 %r1, 0;/' 'multiple instructions'
 reject '0,/mov.u32.*%ctaid.x/s/^\(.*%ctaid.x;\)/\1\n\tmov.b64 {%r3, %r4}, 0;/' 'unexpected vector write'
 reject '0,/add.u64.*%SPL, 0;/s/%SPL, 0;/%SPL, 8;/' 'unexpected prologue'
 reject '0,/add.u64.*%SPL, 0;/s/\(add.u64.*%SPL, 0;\)/\1\n\t\1/' 'rewritten register'
-echo "Lean checked 60 CUDA entries. All altered launch controls failed."
+echo "Lean checked 62 CUDA entries. All altered launch controls failed."

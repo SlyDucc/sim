@@ -63,6 +63,7 @@ struct Batch {
   const uint8_t* changed = nullptr;        // [worlds, X, Y, Z], reset incident faces
   const uint8_t* reload = nullptr;         // [worlds, X, Y, Z], recompute pressure down each segment
   const float* saturation = nullptr;       // [worlds], initial fraction of water capacity
+  bool surface_resistance = false;         // Include resistance between air and solid or powder surfaces.
 };
 
 Grid make_grid(int nx, int ny, int nz, int worlds = 1);

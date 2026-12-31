@@ -41,9 +41,10 @@ Coefficients prepare(const Exec& exec, const Batch& batch, std::byte* data) {
   const auto chem = batch.chem;
   const size_t offset = bytes_per_world(g, batch.cells.pressure_pa != nullptr) * g.worlds;
   auto* shares = reinterpret_cast<float*>(data + offset);
+  const bool surfaces = batch.surface_resistance;
   auto* ranks = reinterpret_cast<uint8_t*>(shares + static_cast<size_t>(chem.kinds) * chem.kinds);
   exec.each("catalog", 1, chem.kinds * chem.kinds, [=] SIM_DEVICE(int, int i) {
-    shares[i] = heat_share(chem, i / chem.kinds, i % chem.kinds);
+    shares[i] = heat_share(chem, i / chem.kinds, i % chem.kinds, surfaces);
     if (i < chem.kinds) {
       // Gases rank below liquids. Each liquid excludes itself, so its rank fits in a byte even with 256 materials.
       int rank = 0;

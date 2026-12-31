@@ -105,6 +105,48 @@ void step(z3::context& ctx) {
   prove("finite energy, health and oxygen clipping", cap > 0, settled >= 0 && settled <= cap);
 }
 
+void wind(z3::context& ctx) {
+  const auto direct = ctx.real_const("direct"), left = ctx.real_const("left"), right = ctx.real_const("right");
+  const auto above = ctx.real_const("above"), roof = ctx.real_const("roof");
+  const auto unit = [](const z3::expr& x) { return x >= 0 && x <= 1; };
+  const auto valid = unit(direct) && unit(left) && unit(right) && unit(above) && unit(roof);
+  const auto lee = direct * (4 + left + right + above + roof) / 8;
+  prove("wind shelter bounded by the direct shadow", valid, lee >= 0 && lee <= direct);
+  prove("open paths retain wind", valid && left + right + above + roof < 4, lee < 1);
+  prove("isolated barrier halves the direct shadow", valid && left + right + above + roof == 0, 2 * lee == direct);
+
+  const auto speed = ctx.real_const("local_wind");
+  const auto renewal = z3::ite(speed < 9, speed / 12, ctx.real_val("3/4"));
+  prove("a draft replaces at most three quarters of the air", speed > 0, renewal > 0 && 4 * renewal <= 3);
+  prove("still air has no forced renewal", speed == 0, renewal == 0);
+  const auto local = ctx.real_const("local_air"), outdoor = ctx.real_const("outdoor");
+  const auto mixed = local + renewal * (outdoor - local);
+  prove("ventilation cannot overshoot outdoor temperature", speed >= 0, (mixed - local) * (outdoor - mixed) >= 0);
+}
+
+// The signed exchange uses a body-to-cell capacity ratio and a bounded conductance per action.
+// These real-valued identities exclude binary32 arithmetic and rounding the cell to bfloat16.
+void exchange(z3::context& ctx) {
+  const auto core = ctx.real_const("core"), cell = ctx.real_const("cell"), ratio = ctx.real_const("ratio");
+  const auto conductance = ctx.real_const("conductance"), generated = ctx.real_const("generated");
+  const auto warm = core + generated;
+  const auto valid = ratio > 0 && conductance >= 0 && conductance * (1 + ratio) <= 1;
+  const auto loss = conductance * (warm - cell);
+  const auto body_after = warm - loss, cell_after = cell + ratio * loss;
+  prove("heat balance with metabolic source", valid, ratio * body_after + cell_after == ratio * warm + cell);
+  prove("signed flux cannot cross equilibrium", valid,
+        z3::ite(warm >= cell, cell <= cell_after && cell_after <= body_after && body_after <= warm,
+                warm <= body_after && body_after <= cell_after && cell_after <= cell));
+  const auto film = ctx.real_const("film"), a = ctx.real_const("a"), b = ctx.real_const("b");
+  const auto insulated = [&](const z3::expr& f) { return film * (1 - f) / (1 - f + 50 * f * film); };
+  prove("insulation reduces exchange", film > 0 && 0 <= a && a <= b && b <= 1,
+        0 <= insulated(b) && insulated(b) <= insulated(a) && insulated(a) <= film);
+  const auto reserve = ctx.real_const("reserve"), demand = ctx.real_const("demand");
+  const auto available = z3::ite(reserve < 0, ctx.real_val(0), reserve);
+  const auto paid = z3::ite(available < demand, available, demand);
+  prove("shivering spends only available energy", demand >= 0, 0 <= paid && paid <= demand && paid <= available);
+}
+
 void batch_offsets(z3::context& ctx) {
   const auto limit = ctx.int_val(std::numeric_limits<int>::max());
   const auto worlds = ctx.int_const("worlds"), w = ctx.int_const("world");
@@ -146,6 +188,8 @@ int main() {
     reset(ctx);
     transport(ctx);
     step(ctx);
+    wind(ctx);
+    exchange(ctx);
     batch_offsets(ctx);
     signal_windows(ctx);
   } catch (const std::exception& error) {

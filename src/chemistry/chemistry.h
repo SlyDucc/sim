@@ -1,5 +1,6 @@
 #pragma once
 
+#include "chemistry/temperature.h"
 #include "simulation/physics.h"
 
 namespace sim {
@@ -91,22 +92,6 @@ void react(const Exec& exec, Pass p) {
     if (result.a >= 0 && result.a != first) c.reset(a, result.a);
     if (result.b >= 0 && result.b != second) c.reset(b, result.b);
   });
-}
-
-SIM_HD inline float heat_share(const Chemistry& chem, int a, int b) {
-  const float ca = chem.density[a] * chem.heat_capacity[a], cb = chem.density[b] * chem.heat_capacity[b];
-  const float ka = chem.diffusivity[a] * ca, kb = chem.diffusivity[b] * cb;
-  if (ca <= 0 || ka + kb <= 0) return 0;
-  const float factor = *chem.heat_speedup * *chem.tick_s / (*chem.cell_size_m * *chem.cell_size_m);
-  const float raw = 2.f * ka * kb / (ka + kb) * factor;
-  const float cap = .125f * (ca < cb ? ca : cb);
-  return (raw < cap ? raw : cap) / ca;
-}
-
-SIM_HD inline uint16_t stochastic_temp(float t, uint32_t index, uint32_t seed) {
-  const uint32_t mix = (index + seed) * 0x9e3779b1U;
-  const uint32_t draw = ((mix ^ (mix >> 15U)) * 0x85ebca6bU) >> 16U;
-  return static_cast<uint16_t>((float_bits(t) + draw) >> 16U);
 }
 
 namespace thermal {

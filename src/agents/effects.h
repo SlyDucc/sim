@@ -34,6 +34,7 @@ SIM_HD inline float maximum(float a, float b) { return a != a || a > b ? a : b; 
 
 SIM_HD inline float clip(float value, float limit) { return value <= 0.f ? 0.f : (value > limit ? limit : value); }
 
+template <bool Exchanged = false>
 SIM_HD inline void apply(const Scene& scene, int agent, const AgentScratch& scratch) {
   const auto& b = scene.bodies;
   if (!b.alive[agent]) return;
@@ -57,7 +58,7 @@ SIM_HD inline void apply(const Scene& scene, int agent, const AgentScratch& scra
   b.oxygen[agent] = clip(b.oxygen[agent] + (submerged ? -cfg.oxygen_use : cfg.oxygen_recovery), 1.f);
 
   // Round each product before adding. Fusion can change healing or survival at a threshold.
-  const float temp = 0.85f * b.body_temp[agent] + 0.15f * from_bf16(cells.temp[site]);
+  const float temp = Exchanged ? b.body_temp[agent] : 0.85f * b.body_temp[agent] + 0.15f * from_bf16(cells.temp[site]);
   const float excess = maximum(maximum(cfg.temp_comfort_lo - temp, temp - cfg.temp_comfort_hi), 0.f);
   float harm = cfg.temp_harm_rate * excess + contact;
   if (submerged && b.oxygen[agent] <= 0.f) harm += cfg.drown_damage;

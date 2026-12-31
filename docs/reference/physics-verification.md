@@ -9,7 +9,7 @@ tags:
   - reference
 generated:
   by: human+agent
-  at: "2026-12-27T01:53:10Z"
+  at: "2026-12-31T02:41:00Z"
 stale_after: "2027-06-27"
 ---
 
@@ -71,7 +71,8 @@ It uses Bitwuzla for bit vectors and floating-point operations. Logs go to `buil
 | Commands | [ESBMC](../../tests/agents/actions_proof.cpp) | All float bits, byte codes, and integer coordinates |
 | Reset | [ESBMC](../../tests/agents/reset_proof.cpp) | Two `4×6×8` worlds, two agents each, and all reset modes |
 | Thread assignment | [Lean](../../proofs/Launch.lean) | [CUDA kernel entries](#cuda-kernel-entries) |
-| Body temperature and damage | [Lean](../../proofs/Thermal.lean) | [CUDA body update](#cuda-body-update) |
+| Original temperature and damage | [Lean](../../proofs/Thermal.lean) | [CUDA body update](#cuda-body-update) |
+| Body heat exchange | [Z3](../../tests/agents/contract_proofs.cpp) | Real numbers before rounding |
 | Charge diffusion | [Lean](../../proofs/Charge.lean) | [CUDA charge diffusion](#cuda-charge-diffusion) |
 | Block addresses | [Lean](../../proofs/Blocks.lean) | Any even grid, all eight phases, either mirror per block |
 | Block ownership | [ESBMC](../../tests/movement/owner_proof.cpp) | All phases on four grid shapes |
@@ -89,6 +90,16 @@ The command check reads any motion column and any of four vocal channels.
 It checks the strict thresholds after Sim replaces nonfinite inputs and clamps finite inputs.
 The [Z3 checks](../../tests/agents/contract_proofs.cpp) bound the byte count and row offsets of each agent array.
 They also check the integer indices of each group of up to 32 channels in the signal reduction.
+
+For [body heat exchange](agent-interface.md#body-heat-exchange), the model checks the signed heat balance.
+The temperature difference cannot change sign when conductance is at most `1 / (1 + body capacity / cell capacity)`.
+The checks also cover insulation and the energy available for shivering.
+They exclude floating-point rounding and transfers between cells.
+
+For path weights from zero to one, the combined protection cannot exceed the direct wind shadow.
+An open path leaves some wind. An isolated block gives half of the direct protection.
+Under a roof, the model checks that a draft replaces at most 75 percent of the air per step.
+It also checks that the new air temperature stays between the local and outdoor temperatures.
 
 The reset test checks the work counts and runs the shared code for one cell and one world's bodies.
 It marks one entry per field in either world and checks which entries change.
@@ -119,13 +130,13 @@ Otherwise it numbers items across all worlds. With a single world the kernel alw
 Lean proves that each valid world and item has exactly one thread in the model.
 It also proves that the unsigned thread index cannot wrap, including in a partial block.
 
-The [CUDA check](../../scripts/check_launch_ptx.sh) reads all 60 kernel entries from four SM 120 release files.
+The [CUDA check](../../scripts/check_launch_ptx.sh) reads all 62 kernel entries from four SM 120 release files.
 The [extractor](../../tests/simulation/launch_ptx.lean) checks the arguments, registers and branch targets.
-Lean [interprets the selected instructions](../../proofs/LaunchPTX.lean) and checks 119 equations.
+Lean [interprets the selected instructions](../../proofs/LaunchPTX.lean) and checks 123 equations.
 
 | Entries | Checks on compiled PTX |
 | :--- | :--- |
-| 46 shared simulation passes and 8 agent passes | Thread index, bounds check and choice of layout |
+| 46 shared simulation passes and 10 agent passes | Thread index, bounds check and choice of layout |
 | Pipe search | Thread index and world limit |
 | Clock update | Thread index, world limit, byte offset and addition modulo `2^32` |
 | Pressure | Active flag for the world that owns the block |
@@ -139,7 +150,8 @@ The [device checks](cuda-memory-and-safety.md) cover execution on the GPU.
 
 ## CUDA body update
 
-The [thermal model](../../proofs/Thermal.lean) takes the state of one live agent after the oxygen update.
+The [thermal model](../../proofs/Thermal.lean) checks the original update with empty weather arrays.
+It takes the state of one live agent after the oxygen update.
 It specifies the calculation of body temperature, health, energy and survival.
 For the [threshold cases](../../tests/agents/effects_test.cpp), Lean represents finite values in units of `2^-149`.
 It checks rounding to the nearest value with ties to even. These cases have no overflow.

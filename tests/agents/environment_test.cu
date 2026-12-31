@@ -81,6 +81,71 @@ void check_capsules() {
   check(next.read() == expected && after.read() == result, "CPU and CUDA capsule contacts differ");
 }
 
+void check_heat(int worlds, bool continuous, bool flow = false) {
+  const auto stream = cudaStreamPerThread;
+  sim::Environment host{sim::make_grid(10, 6, 8, worlds), 2};
+  host.flow = flow;
+  const int n = worlds * host.agents;
+  const auto size = sim::state_bytes(host);
+  std::vector<std::byte> input(size), expected(size), scratch(sim::environment_bytes(host));
+  auto start = sim::bind_state(host, input);
+  sim::reset(host, start, {.first_seed = 101}, scratch);
+  std::vector<float> air(worlds), rows(n * sim::kMotionWidth), voices(n), readings(n * sim::kHeatWidth);
+  std::vector<float> pose(n * sim::kPoseWidth), result(pose.size());
+  std::vector<uint8_t> codes(n);
+  std::vector<int32_t> wind(worlds);
+  for (int w = 0; w < worlds; ++w) {
+    const int32_t positions[]{4, 1, 4, 5, 1, 4};
+    std::copy_n(positions, 6, start.bodies.pos + 6 * w);
+    start.bodies.body_temp[2 * w] = 9.25f;
+    start.bodies.alive[2 * w + 1] = w % 5 != 0;
+    auto cells = start.cells.world(host.grid, w);
+    cells.material[host.grid.index(3, 1, 4)] = host.shell;
+    if (w % 3 == 0) cells.material[host.grid.index(5, 2, 4)] = host.shell;
+    if (w % 7 == 1) cells.material[host.grid.index(4, 1, 4)] = sim::material_id("water");
+    air[w] = w % 3 == 1 ? 32.f : -14.25f;
+    wind[w] = w % 4;
+  }
+  const sim::ThermalConfig model{.reach = 4, .wind_speed = 7.25f};
+  sim::StepOptions cpu{.heat = {air, wind, readings, model}};
+  Buffer<std::byte> catalog(sim::device_catalog_bytes(host)), current(size), next(size), work(scratch.size());
+  const auto env = sim::upload_catalog(host, catalog.span(), stream);
+  Buffer<float> motion(rows.size()), signal(n), before(pose.size()), after(pose.size()), ambient(worlds);
+  Buffer<uint8_t> interactions(n);
+  Buffer<int32_t> direction(worlds);
+  Buffer<float> report(readings.size());
+  sim::StepOptions gpu{.heat = {ambient.span(), direction.span(), report.span(), model}};
+  current.upload(input);
+  motion.upload(rows);
+  signal.upload(voices);
+  interactions.upload(codes);
+  ambient.upload(air);
+  direction.upload(wind);
+  before.upload(pose);
+  if (continuous) {
+    cpu.continuous = {pose, result};
+    gpu.continuous = {before.span(), after.span()};
+  }
+  for (int t = 0; t < 5; ++t) {
+    sim::step(host, start.read(), {rows, codes, voices}, sim::bind_state(host, expected), t % 2, scratch, cpu);
+    sim::step_cuda(env, sim::bind_state(env, current.span()).read(),
+                   {motion.span(), interactions.span(), signal.span()}, sim::bind_state(env, next.span()), t % 2,
+                   work.span(), stream, gpu);
+    check(report.read() == readings, "CPU and CUDA heat readings differ");
+    if (t == 0) {
+      check(readings[1] == .5f && readings[6] == 3.625f, "wind did not flow around an isolated obstacle");
+    }
+    check(next.read() == expected, "CPU and CUDA thermal states differ");
+    if (continuous) {
+      check(after.read() == result, "heat changed capsule parity");
+      std::copy(result.begin(), result.end(), pose.begin());
+      before.upload(pose);
+    }
+    std::copy(expected.begin(), expected.end(), input.begin());
+    current.upload(input);
+  }
+}
+
 void run(bool flow, int channels) {
   const auto stream = cudaStreamPerThread;
   sim::Environment host{sim::make_grid(8, 6, 6, 3), 3};
@@ -228,6 +293,9 @@ void run(bool flow, int channels) {
 int main() {
   try {
     for (int worlds : {1, 128, 129}) check_batch(worlds);
+    check_heat(1, false);
+    check_heat(3, true, true);
+    check_heat(129, true);
     check_capsules();
     run(false, 0);
     run(false, 3);
