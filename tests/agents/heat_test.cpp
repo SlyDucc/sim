@@ -147,6 +147,38 @@ void signed_exchange() {
   check(f.step() < hot, "forced convection failed in hot air");
 }
 
+void regulation() {
+  Winter f;
+  f.model.loss_response = true;
+  f.model.max_shiver = 0.5f;
+  f.start.bodies.body_temp[0] = 7.f;
+  const auto supply = f.start.bodies.energy[0];
+  const float outside = f.step(), open = f.readings[5];
+  check(0 < open && open < f.model.max_shiver, "loss response saturated in ordinary winter air");
+  check(std::abs(supply - f.end.bodies.energy[0] - f.readings[3]) < 1e-5f, "charged the wrong amount for heat");
+  f.set(4, 1, 5, "wood");
+  const float single = f.step(), behind = f.readings[5];
+  f.set(4, 1, 4, "wood");
+  f.set(4, 1, 6, "wood");
+  check(f.step() > single && single > outside, "extra fuel erased the thermal benefit of a wall");
+  check(f.readings[5] < behind && behind < open, "shelter did not reduce heating costs at the same core temperature");
+  f.model.max_shiver = 0.01f;
+  f.step();
+  check(f.readings[5] == 0.01f, "shivering exceeded capacity");
+  f.model.max_shiver = 0.5f;
+  f.start.bodies.energy[0] = 0.3125f;
+  f.step();
+  check(f.readings[5] == 0.0625f && f.end.bodies.energy[0] == 0.f, "spent unfunded fuel");
+  f.model.heat_per_energy = 0;
+  f.step();
+  check(f.readings[3] == 0 && f.readings[5] == 0, "shivering without heat conversion");
+  f.model.heat_per_energy = 1;
+  f.ambient[0] = 30.f;
+  std::fill_n(f.start.cells.temp, f.env.grid.n, sim::to_bf16(f.ambient[0]));
+  f.step();
+  check(f.readings[5] == 0, "shivering despite a warm environment");
+}
+
 void fuel() {
   Winter f;
   f.start.bodies.body_temp[0] = 5.f;
@@ -249,6 +281,7 @@ int main() {
     wind_and_material();
     airflow();
     signed_exchange();
+    regulation();
     fuel();
     openings();
     validation();

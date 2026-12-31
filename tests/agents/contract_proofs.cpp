@@ -141,6 +141,13 @@ void exchange(z3::context& ctx) {
   const auto insulated = [&](const z3::expr& f) { return film * (1 - f) / (1 - f + 50 * f * film); };
   prove("insulation reduces exchange", film > 0 && 0 <= a && a <= b && b <= 1,
         0 <= insulated(b) && insulated(b) <= insulated(a) && insulated(a) <= film);
+  const auto cold = ctx.real_const("cold"), cap = ctx.real_const("cap"), base = ctx.real_const("base");
+  const auto request = [&](const z3::expr& transfer) {
+    const auto deficit = transfer * cold - base;
+    return z3::ite(deficit <= 0, ctx.real_val(0), z3::ite(deficit >= cap * 5, cap, deficit / 5));
+  };
+  prove("lower heat transfer cannot increase the heating request in cold air", cold >= 0 && cap >= 0 && a <= b,
+        0 <= request(a) && request(a) <= request(b) && request(b) <= cap);
   const auto reserve = ctx.real_const("reserve"), demand = ctx.real_const("demand");
   const auto available = z3::ite(reserve < 0, ctx.real_val(0), reserve);
   const auto paid = z3::ite(available < demand, available, demand);

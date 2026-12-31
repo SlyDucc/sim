@@ -69,6 +69,7 @@ struct ThermalConfig {
   float heat_per_energy = 1.f;  // body degrees per reserve unit
   float max_shiver = 0.25f;     // extra reserve units per action at maximum cold stress
   Airflow airflow = Airflow::Ventilated;
+  bool loss_response = false;  // Account for heat transfer at the target temperature when regulating fuel use.
 };
 
 inline constexpr int kHeatWidth = 7;

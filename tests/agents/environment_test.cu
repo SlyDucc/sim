@@ -106,7 +106,7 @@ void check_heat(int worlds, bool continuous, bool flow = false) {
     air[w] = w % 3 == 1 ? 32.f : -14.25f;
     wind[w] = w % 4;
   }
-  const sim::ThermalConfig model{.reach = 4, .wind_speed = 7.25f};
+  const sim::ThermalConfig model{.reach = 4, .wind_speed = 7.25f, .loss_response = continuous};
   sim::StepOptions cpu{.heat = {air, wind, readings, model}};
   Buffer<std::byte> catalog(sim::device_catalog_bytes(host)), current(size), next(size), work(scratch.size());
   const auto env = sim::upload_catalog(host, catalog.span(), stream);

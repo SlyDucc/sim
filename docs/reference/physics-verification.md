@@ -94,6 +94,8 @@ They also check the integer indices of each group of up to 32 channels in the si
 For [body heat exchange](agent-interface.md#body-heat-exchange), the model checks the signed heat balance.
 The temperature difference cannot change sign when conductance is at most `1 / (1 + body capacity / cell capacity)`.
 The checks also cover insulation and the energy available for shivering.
+At fixed core and air temperatures, lower heat transfer cannot increase fuel demand in air colder than the target.
+This check uses real arithmetic before rounding.
 They exclude floating-point rounding and transfers between cells.
 
 For path weights from zero to one, the combined protection cannot exceed the direct wind shadow.

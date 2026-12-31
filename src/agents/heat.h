@@ -98,12 +98,23 @@ struct Heating {
   float generated, shiver;
 };
 
-SIM_HD inline Heating metabolism(const BodyConfig& body, ThermalConfig model, float reserve, float core) {
+SIM_HD inline Heating metabolism(const BodyConfig& body, ThermalConfig model, float reserve, float core, float local,
+                                 float transfer) {
   // Actions have already debited maintenance. Only the funded part of that cost can become heat.
   const float paid = effects_detail::clip(body.life_cost + fminf(reserve, 0.f), body.life_cost);
-  const float demand = effects_detail::clip((body.initial_temp - core) * 0.1f, 1.f);
-  const float extra = model.heat_per_energy > 0 ? fminf(fmaxf(reserve, 0.f), model.max_shiver * demand) : 0.f;
-  return {(paid + extra) * model.heat_per_energy, extra};
+  const float rate = model.heat_per_energy;
+  if (rate <= 0.f) return {};
+  const float error = body.initial_temp - core;
+  float request;
+  if (model.loss_response) {
+    // Replace a fraction of the ongoing deficit. Full compensation would erase the cost of prolonged exposure.
+    const float deficit = transfer * (body.initial_temp - local) - paid * rate + 0.01f * error;
+    request = fminf(model.max_shiver, 0.2f * fmaxf(deficit, 0.f) / rate);
+  } else {
+    request = model.max_shiver * effects_detail::clip(error * 0.1f, 1.f);
+  }
+  const float extra = fminf(fmaxf(reserve, 0.f), request);
+  return {(paid + extra) * rate, extra};
 }
 
 // Put insulation in series with the fluid film. The equilibrium bound prevents a hot and cold pair crossing.
@@ -128,12 +139,13 @@ SIM_HD inline void exchange(const Scene& s, int i, ThermalConfig model, float le
   const int material = s.chem.id(s.cells.material[site]);
   const bool wet = s.chem.state[material] == kLiquid;
   const float speed = wet ? 0.f : local_speed(model, lee);
-  const auto fuel = metabolism(s.cfg, model, b.energy[i], b.body_temp[i]);
-  b.energy[i] -= fuel.shiver;
-  const float warm = b.body_temp[i] + fuel.generated;
   const float local = from_bf16(s.cells.temp[site]);
   const float ratio = capacity_ratio(s.chem, material);
-  const float loss = conductance(speed, wet, model.insulation, ratio) * (warm - local);
+  const float transfer = conductance(speed, wet, model.insulation, ratio);
+  const auto fuel = metabolism(s.cfg, model, b.energy[i], b.body_temp[i], local, transfer);
+  b.energy[i] -= fuel.shiver;
+  const float warm = b.body_temp[i] + fuel.generated;
+  const float loss = transfer * (warm - local);
   b.body_temp[i] = warm - loss;
   // The same signed flux heats the cell. Stochastic rounding retains small transfers to high-capacity liquids in mean.
   if (loss != 0.f) s.cells.temp[site] = stochastic_temp(local + ratio * loss, site, seed);

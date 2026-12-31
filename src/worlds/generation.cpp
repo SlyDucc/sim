@@ -12,7 +12,7 @@ namespace {
 using Name = std::string_view;
 constexpr Name kBiomes[] = {"arid", "ecosystem", "forest", "highlands", "wetland"};
 constexpr Name kEnvironments[] = {"ecosystem",        "wetland",   "arid",   "forest",  "highlands", "flat_forage",
-                                  "flat_distractors", "patchwork", "groves", "valleys", "washes"};
+                                  "flat_distractors", "patchwork", "groves", "valleys", "washes",    "wind_plain"};
 constexpr Name kRooms[] = {"stage2", "stage3", "comm", "building", "step_up"};
 constexpr Name kScripted[] = {"reachable", "depth", "adaptation"};
 constexpr Name kScenes[] = {"empty", "water_cycle", "fire_cycle", "plant_cycle", "support_collapse", "powder_flow"};
@@ -113,8 +113,16 @@ WorldLayout generate_world(Grid grid, Cells cells, uint64_t seed, const WorldOpt
   initialize(world);
   auto layout = build(world, options);
   if (options.extra_food_density != 0.0) {
-    scatter_food(grid, {cells.material, static_cast<size_t>(grid.n)}, chem, seed, options.extra_food_density,
-                 options.edible);
+    // Keep even extra crops on the soil, never on top of a loose block or another crop.
+    auto excluded = options.edible;
+    FloorMask cover;
+    if (options.preset == "wind_plain" && (excluded.empty() || excluded.size() == static_cast<size_t>(chem.kinds))) {
+      cover.assign(chem.kinds, 1);
+      const auto soil = material_id("soil");
+      cover[soil] = excluded.empty() ? 0 : excluded[soil];
+      excluded = cover;
+    }
+    scatter_food(grid, {cells.material, static_cast<size_t>(grid.n)}, chem, seed, options.extra_food_density, excluded);
     generation::temperatures(world);
   }
   if (customize) {
