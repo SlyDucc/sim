@@ -109,6 +109,20 @@ The seed chooses a set of alternate rows and columns for the wood.
 The empty lanes on each side let wind flow around a block from all four directions.
 Agents can move the wood or dig through the soil.
 
+### Water under a plain
+
+Set `WorldOptions::subsoil_saturation` to a value from 0 to 1 to put clay under a plain.
+The value is a fraction of the clay's water capacity. Zero puts dry clay in the ground.
+If you omit this option, the original ground stays in place.
+Use `wind_plain`, `flat_forage`, or `flat_distractors` with a height of at least six cells.
+
+Clay fills the bottom interior layer unless you set `subsoil_width` to a positive number of cells.
+The width must fit inside both horizontal axes. The seed sets the direction and location of the strip.
+
+Use the same seed and width to compare dry clay and wet clay with the same crops and surface.
+Water can move through the soil after generation. The clay has a finite supply.
+See the [surface and water checks](../../tests/worlds/habitat_test.cpp).
+
 ### Groves, valleys, and washes
 
 On a `32 × 16 × 32` grid, each [habitat](../../tests/worlds/habitat_test.cpp) starts with 32 plants, 8 seeds, and 5 fruit.

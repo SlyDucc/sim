@@ -38,6 +38,22 @@ void check_destination(Grid g, const Cells& c, const Chemistry& chem) {
   }
 }
 
+void check_subsoil(Grid g, const WorldOptions& options, const Chemistry& chem) {
+  if (!(options.subsoil_saturation || options.subsoil_width)) return;
+  if (options.preset != "wind_plain" && options.preset != "flat_forage" && options.preset != "flat_distractors") {
+    throw std::invalid_argument("clay subsoil requires a level plain");
+  }
+  if (g.ny < 6) throw std::invalid_argument("clay subsoil requires room for two ground layers");
+  if (!chem.water_capacity) throw std::invalid_argument("clay subsoil requires water capacities");
+  const auto saturation = options.subsoil_saturation;
+  if (!saturation || !(*saturation >= 0.f && *saturation <= 1.f)) {
+    throw std::invalid_argument("expected subsoil saturation in [0,1]");
+  }
+  if (options.subsoil_width && (*options.subsoil_width < 1 || *options.subsoil_width > std::min(g.nx, g.nz) - 2)) {
+    throw std::invalid_argument("subsoil width must fit both interior axes");
+  }
+}
+
 void initialize(const WorldCanvas& world) {
   const auto& [g, c, chem, seed] = world;
   const auto shell = material_id("bedrock");
@@ -106,12 +122,14 @@ std::span<const Name> world_presets() {
 WorldLayout generate_world(Grid grid, Cells cells, uint64_t seed, const WorldOptions& options, Chemistry chem,
                            const WorldGenerator& customize) {
   check_destination(grid, cells, chem);
+  check_subsoil(grid, options, chem);
   if (options.extra_food_density != 0 && !contains(kEnvironments, options.preset)) {
     throw std::invalid_argument("extra food requires an environment preset");
   }
   const WorldCanvas world{grid, cells, chem, seed};
   initialize(world);
   auto layout = build(world, options);
+  if (options.subsoil_saturation) generation::subsoil(world, *options.subsoil_saturation, options.subsoil_width);
   if (options.extra_food_density != 0.0) {
     // Keep even extra crops on the soil, never on top of a loose block or another crop.
     auto excluded = options.edible;

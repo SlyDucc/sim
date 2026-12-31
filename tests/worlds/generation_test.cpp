@@ -351,6 +351,19 @@ void check_validation(sim::Grid g) {
   rejects([&] { build({.preset = "step_up", .ledge_height = 4}); }, "accepted invalid ledge height");
   rejects([&] { build({.preset = "building", .breach_width = 3}); }, "accepted invalid breach width");
 
+  const sim::WorldOptions wet{.preset = "wind_plain", .subsoil_saturation = 1.f};
+  const auto shallow = sim::make_grid(8, 4, 8);
+  sim::Worlds short_world(shallow);
+  rejects([&] { sim::generate_world(shallow, short_world.cells(), 1, wet); }, "accepted exposed subsoil");
+  rejects([&] { build({.preset = "wetland", .subsoil_saturation = 1.f}); }, "accepted clay under a pond");
+  rejects([&] { build({.preset = "wind_plain", .subsoil_width = 5}); }, "accepted width without saturation");
+  for (float value : {-0.1f, 1.1f, std::numeric_limits<float>::quiet_NaN()}) {
+    rejects([&] { build({.preset = "wind_plain", .subsoil_saturation = value}); }, "invalid saturation");
+  }
+  for (int span : {-1, 0, std::min(g.nx, g.nz) - 1}) {
+    rejects([&] { build({.preset = "flat_forage", .subsoil_saturation = 1.f, .subsoil_width = span}); },
+            "invalid subsoil width");
+  }
   const auto invalid = [](sim::WorldCanvas canvas, sim::WorldLayout&) {
     const auto cells = canvas.cells;
     std::vector<uint8_t> map(cells.material, cells.material + canvas.grid.n);
