@@ -227,11 +227,20 @@ The direct path accounts for half of the possible reduction in wind speed.
 Each of the three parallel paths and the sky check accounts for one eighth.
 These weights approximate the flow around an obstacle.
 A single adjacent block in open air cuts the wind speed in half.
-Set `single_ray` to `true` to replay the original rule that checks only the direct path.
 
-Each step replaces 75 percent of exposed air with outdoor air. A windbreak gives no temperature increase.
+The default setting is `Airflow::Ventilated`.
+Each step replaces 75 percent of exposed air with outdoor air.
+Under a roof, this fraction increases with local wind speed from zero in still air to 75 percent at 9 m/s.
+Faster wind keeps the same maximum fraction.
 
-Air under a roof keeps heat between steps. Heat moves through the six faces of each cell.
+The model uses the same wind paths for air and bodies.
+Air can enter an open side even when the roof blocks the vertical path.
+A closed room has no forced air exchange. Heat still moves through the six faces of each cell.
+
+Two settings reproduce earlier recordings.
+Use `Airflow::Bypass` for flow around obstacles without forced air exchange under a roof.
+Use `Airflow::SingleRay` for the original model, which checks only the direct path and also stops at a roof.
+
 The step sets `Batch::surface_resistance` for contacts between air and solid or powder cells.
 The [transfer limit](../../src/chemistry/temperature.h) includes the resistance of half a wall cell and an air film.
 The model uses a film coefficient of 8 watts per square metre per kelvin.

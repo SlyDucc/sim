@@ -59,6 +59,8 @@ struct ContinuousMotion {
   bool legacy_cells = false;        // Replay recordings made before continuous bodies had volume.
 };
 
+enum class Airflow : uint8_t { SingleRay = 1, Bypass = 2, Ventilated = 3 };
+
 // One interval per action. Insulation is the fractional reduction of still-air conductance.
 struct ThermalConfig {
   int reach = 7;
@@ -66,7 +68,7 @@ struct ThermalConfig {
   float insulation = 0.25f;
   float heat_per_energy = 1.f;  // body degrees per reserve unit
   float max_shiver = 0.25f;     // extra reserve units per action at maximum cold stress
-  bool single_ray = false;      // Replay the original wind shadow for recorded steps.
+  Airflow airflow = Airflow::Ventilated;
 };
 
 inline constexpr int kHeatWidth = 7;

@@ -114,6 +114,14 @@ void wind(z3::context& ctx) {
   prove("wind shelter bounded by the direct shadow", valid, lee >= 0 && lee <= direct);
   prove("open paths retain wind", valid && left + right + above + roof < 4, lee < 1);
   prove("isolated barrier halves the direct shadow", valid && left + right + above + roof == 0, 2 * lee == direct);
+
+  const auto speed = ctx.real_const("local_wind");
+  const auto renewal = z3::ite(speed < 9, speed / 12, ctx.real_val("3/4"));
+  prove("a draft replaces at most three quarters of the air", speed > 0, renewal > 0 && 4 * renewal <= 3);
+  prove("still air has no forced renewal", speed == 0, renewal == 0);
+  const auto local = ctx.real_const("local_air"), outdoor = ctx.real_const("outdoor");
+  const auto mixed = local + renewal * (outdoor - local);
+  prove("ventilation cannot overshoot outdoor temperature", speed >= 0, (mixed - local) * (outdoor - mixed) >= 0);
 }
 
 // The signed exchange uses a body-to-cell capacity ratio and a bounded conductance per action.

@@ -94,10 +94,12 @@ They also check the integer indices of each group of up to 32 channels in the si
 For [body heat exchange](agent-interface.md#body-heat-exchange), the model checks the signed heat balance.
 The temperature difference cannot change sign when conductance is at most `1 / (1 + body capacity / cell capacity)`.
 The checks also cover insulation and the energy available for shivering.
-They exclude floating-point rounding, the outdoor air supply, and transfers between cells.
+They exclude floating-point rounding and transfers between cells.
 
 For path weights from zero to one, the combined protection cannot exceed the direct wind shadow.
 An open path leaves some wind. An isolated block gives half of the direct protection.
+Under a roof, the model checks that a draft replaces at most 75 percent of the air per step.
+It also checks that the new air temperature stays between the local and outdoor temperatures.
 
 The reset test checks the work counts and runs the shared code for one cell and one world's bodies.
 It marks one entry per field in either world and checks which entries change.

@@ -54,7 +54,7 @@ SIM_HD inline float shelter(const ReadScene& s, const int32_t* pos, int directio
   const int x = pos[0], y = pos[1], z = pos[2];
   bool exposed = open_sky(s, x, y, z);
   const float direct = shadow(s, x, y, z, direction, model.reach, exposed);
-  if (direct == 0.f || model.single_ray) return direct;
+  if (direct == 0.f || model.airflow == Airflow::SingleRay) return direct;
   const int dx = (static_cast<unsigned>(direction) & 2U) ? 1 : 0, dz = 1 - dx;
   const float left = bypass(s, x - dx, y, z - dz, direction, model.reach, exposed);
   const float right = bypass(s, x + dx, y, z + dz, direction, model.reach, exposed);
@@ -63,18 +63,35 @@ SIM_HD inline float shelter(const ReadScene& s, const int32_t* pos, int directio
   return direct * (0.5f + 0.125f * ((left + right) + (above + roof)));
 }
 
-// Air below a roof exchanges with its neighbors through Sim's material heat pass. Walls do not supply heat.
-SIM_HD inline void ventilate(const Scene& s, int column, float outdoor) {
+SIM_HD inline float local_speed(const ThermalConfig& model, float lee) { return model.wind_speed * (1.f - lee); }
+
+// A roof interrupts vertical mixing. A draft through an opening can still replace the air underneath it.
+SIM_HD inline void ventilate(const Scene& s, int column, float outdoor, int direction, const ThermalConfig& model) {
   const int width = s.grid.nz - 2;
   const int x = 1 + column / width, z = 1 + column % width;
-  int y = s.grid.ny - 2;
-  do {
+  bool covered = false;
+  for (int y = s.grid.ny - 2; y > 0; --y) {
     const int site = s.grid.index(x, y, z);
-    if (barrier(s.read(), site) || s.chem.state[s.chem.id(s.cells.material[site])] == kLiquid) break;
-    if (s.cells.material[site] != s.chem.air) continue;
+    const int material = s.cells.material[site];
+    if (material != s.chem.air) {
+      if (s.chem.state[s.chem.id(material)] == kLiquid) break;
+      if (barrier(s.read(), site)) {
+        if (model.airflow != Airflow::Ventilated || model.wind_speed == 0.f) break;
+        covered = true;
+      }
+      continue;
+    }
+    float renewal = 0.75f;
+    if (covered) {
+      const int32_t pos[]{x, y, z};
+      const float speed = local_speed(model, shelter(s.read(), pos, direction, model));
+      if (speed == 0.f) continue;
+      // At 9 m/s a clear through-draft renews as much air as the exposed surface.
+      renewal *= fminf(speed / 9.f, 1.f);
+    }
     const float local = from_bf16(s.cells.temp[site]);
-    s.cells.temp[site] = to_bf16(local + 0.75f * (outdoor - local));
-  } while (--y > 0);
+    s.cells.temp[site] = to_bf16(local + renewal * (outdoor - local));
+  }
 }
 
 struct Heating {
@@ -110,7 +127,7 @@ SIM_HD inline void exchange(const Scene& s, int i, ThermalConfig model, float le
   const int site = s.grid.index(pos[0], pos[1], pos[2]);
   const int material = s.chem.id(s.cells.material[site]);
   const bool wet = s.chem.state[material] == kLiquid;
-  const float speed = wet ? 0.f : model.wind_speed * (1.f - lee);
+  const float speed = wet ? 0.f : local_speed(model, lee);
   const auto fuel = metabolism(s.cfg, model, b.energy[i], b.body_temp[i]);
   b.energy[i] -= fuel.shiver;
   const float warm = b.body_temp[i] + fuel.generated;
@@ -136,8 +153,9 @@ void run(const Exec& exec, const Environment& env, ReadFrame before, Frame after
   const auto* direction = heat.direction.data();
   const auto model = heat.config;
   auto* readings = heat.readings.empty() ? nullptr : heat.readings.data();
-  exec.each("ventilate columns", env.grid.worlds, (env.grid.nx - 2) * (env.grid.nz - 2),
-            [=] SIM_DEVICE(int w, int column) { ventilate(world(env, after, w), column, outdoor[w]); });
+  exec.each(
+      "ventilate columns", env.grid.worlds, (env.grid.nx - 2) * (env.grid.nz - 2),
+      [=] SIM_DEVICE(int w, int column) { ventilate(world(env, after, w), column, outdoor[w], direction[w], model); });
   // One worker per world also orders deposits when two capsule centers occupy the same cell.
   exec.each("exchange body heat", env.grid.worlds, 1, [=] SIM_DEVICE(int w, int) {
     const auto s = world(env, after, w);

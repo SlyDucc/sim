@@ -270,6 +270,9 @@ agents::Workspace agents::check_step(const Environment& env, ReadFrame input, Ac
     require(model.insulation >= 0 && model.insulation <= 1, "invalid insulation");
     require(model.heat_per_energy >= 0 && std::isfinite(model.heat_per_energy), "invalid metabolic heat");
     require(model.max_shiver >= 0 && std::isfinite(model.max_shiver), "invalid shivering cost");
+    require(
+        model.airflow == Airflow::SingleRay || model.airflow == Airflow::Bypass || model.airflow == Airflow::Ventilated,
+        "invalid airflow model");
     ranges.span(heat.outdoor, shape.worlds);
     ranges.span(heat.direction, shape.worlds);
     ranges.span(heat.readings, shape.agents * kHeatWidth, true);

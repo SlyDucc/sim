@@ -77,10 +77,10 @@ void wind_and_material() {
   const float lee = f.step();
   check(lee > windy && f.readings[1] == .5f && f.readings[6] == 4.5f, "a lone block must leave a partial draft");
   check(f.readings[2] == -16.f, "blocking the wind raised the ambient temperature");
-  f.model.single_ray = true;
+  f.model.airflow = sim::Airflow::SingleRay;
   const float still = f.step();
   check(f.readings[1] == 1.f && f.readings[6] == 0.f, "original wind replay changed");
-  f.model.single_ray = false;
+  f.model.airflow = sim::Airflow::Ventilated;
   f.wind[0] = 1;
   check(f.step() == windy && f.readings[1] == 0.f, "an obstacle downwind sheltered the body");
   f.model.wind_speed = 0;
@@ -191,8 +191,25 @@ void openings() {
   f.start.bodies.alive[0] = false;
   std::fill_n(f.start.cells.temp, f.env.grid.n, sim::to_bf16(0.f));
   f.set(5, 2, 5, "rock");
-  f.step();
-  check(sim::from_bf16(f.end.cells.temp[f.env.grid.index(5, 1, 5)]) == 0.f, "outdoor air entered through rock");
+  const auto below = [&] {
+    f.step();
+    return sim::from_bf16(f.end.cells.temp[f.env.grid.index(5, 1, 5)]);
+  };
+  check(below() == -12.f, "a lone roof kept out the wind despite the open sides");
+  for (auto replay : {sim::Airflow::SingleRay, sim::Airflow::Bypass}) {
+    f.model.airflow = replay;
+    check(below() == 0.f, "a replay gained ventilation through its sides");
+  }
+  f.model.airflow = sim::Airflow::Ventilated;
+  f.set(4, 1, 5, "wood");
+  const float partial = below();
+  check(partial > -12.f && partial < 0.f, "a wall under a narrow roof must still leave a partial draft");
+  f.wind[0] = 1;
+  check(below() == -12.f, "wind reversal did not ventilate an open side");
+  f.model.wind_speed = 4.5f;
+  check(below() == -6.f, "weaker wind did not reduce outdoor air renewal");
+  f.model.wind_speed = 0.f;
+  check(below() == 0.f, "outdoor air entered through rock without wind");
   check(sim::from_bf16(f.end.cells.temp[f.env.grid.index(6, 1, 5)]) == -12.f, "wrong air renewal");
   check(std::all_of(f.readings.begin(), f.readings.end(), [](float v) { return v == 0.f; }), "dead body heat");
   const float alone = room(true, false);
@@ -209,6 +226,9 @@ void validation() {
   rejects([&] { f.advance({{}, f.wind}); });
   rejects([&] { f.advance({f.ambient, f.wind, f.signal}); });
   rejects([&] { f.advance({std::span<const float>(f.readings).first(1), f.wind, f.readings}); });
+  f.model.airflow = static_cast<sim::Airflow>(255);
+  rejects([&] { f.step(); });
+  f.model.airflow = sim::Airflow::Ventilated;
   f.model.insulation = 1.1f;
   rejects([&] { f.step(); });
   f.model.insulation = 0.2f;
