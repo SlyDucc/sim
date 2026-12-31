@@ -117,6 +117,8 @@ Compare pose offsets as well as cell coordinates. Two agents in adjacent cells c
 If commands differ, compare how the client reads the previous frame and chooses its commands.
 
 For [body heat exchange](agent-interface.md#body-heat-exchange), record the configuration and both weather arrays.
+If you supply `HeatExchange::solar`, record it with the weather. Compare the stored cell light and the absorbed gain.
+
 If you supply voluntary heating commands, record `HeatExchange::effort` separately from the digging command.
 Compare the energy spent on voluntary heating as well as the heat budget.
 Keep the heat that the bodies deposit in the cells. The rounding draw uses the local cell index and next world key.

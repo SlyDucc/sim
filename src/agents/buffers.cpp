@@ -264,7 +264,7 @@ agents::Workspace agents::check_step(const Environment& env, ReadFrame input, Ac
   }
   const auto& heat = options.heat;
   if (!heat.outdoor.empty() || !heat.direction.empty() || !heat.readings.empty() || !heat.effort.empty() ||
-      !heat.active_cost.empty()) {
+      !heat.active_cost.empty() || !heat.solar.empty() || !heat.solar_gain.empty()) {
     const auto& model = heat.config;
     require(model.reach > 0 && model.reach < std::min(env.grid.nx, env.grid.nz), "invalid wind reach");
     require(model.wind_speed >= 0 && std::isfinite(model.wind_speed), "invalid wind speed");
@@ -280,6 +280,8 @@ agents::Workspace agents::check_step(const Environment& env, ReadFrame input, Ac
     ranges.span(heat.readings, shape.agents * kHeatWidth, true);
     ranges.span(heat.effort, shape.agents, true);
     ranges.span(heat.active_cost, shape.agents, true);
+    ranges.span(heat.solar, shape.worlds, true);
+    ranges.span(heat.solar_gain, shape.agents, true);
   }
   ranges.check();
   return Layout{workspace.data()}.workspace(env);

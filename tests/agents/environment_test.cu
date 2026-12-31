@@ -81,7 +81,7 @@ void check_capsules() {
   check(next.read() == expected && after.read() == result, "CPU and CUDA capsule contacts differ");
 }
 
-void check_heat(int worlds, bool continuous, bool flow = false, bool active = false) {
+void check_heat(int worlds, bool continuous, bool flow = false, bool active = false, bool sunlight = false) {
   const auto stream = cudaStreamPerThread;
   sim::Environment host{sim::make_grid(10, 6, 8, worlds), 2};
   host.flow = flow;
@@ -92,6 +92,7 @@ void check_heat(int worlds, bool continuous, bool flow = false, bool active = fa
   sim::reset(host, start, {.first_seed = 101}, scratch);
   std::vector<float> air(worlds), rows(n * sim::kMotionWidth), voices(n), readings(n * sim::kHeatWidth);
   std::vector<float> effort(n), cost(n);
+  std::vector<float> solar(worlds), gain(n);
   std::vector<float> pose(n * sim::kPoseWidth), result(pose.size());
   std::vector<uint8_t> codes(n);
   std::vector<int32_t> wind(worlds);
@@ -109,6 +110,13 @@ void check_heat(int worlds, bool continuous, bool flow = false, bool active = fa
     cells.material[host.grid.index(3, 1, 4)] = host.shell;
     if (w % 3 == 0) cells.material[host.grid.index(5, 2, 4)] = host.shell;
     if (w % 7 == 1) cells.material[host.grid.index(4, 1, 4)] = sim::material_id("water");
+    if (sunlight) {
+      const auto incident = sim::to_bf16(w % 7 == 1 ? .5f : 1.f);
+      std::fill_n(cells.light, host.grid.n, incident);
+      solar[w] = w % 9 == 4 ? 0.f : .75f;
+      if (w % 9 == 5) solar[w] = std::numeric_limits<float>::quiet_NaN();
+      if (w % 9 == 6) solar[w] = -1.f;
+    }
     air[w] = w % 3 == 1 ? 32.f : -14.25f;
     wind[w] = w % 4;
     effort[2 * w] = w % 11 == 1 ? std::numeric_limits<float>::infinity() : 0.625f;
@@ -124,6 +132,7 @@ void check_heat(int worlds, bool continuous, bool flow = false, bool active = fa
   Buffer<int32_t> direction(worlds);
   Buffer<float> report(readings.size());
   Buffer<float> command(n), spent(n);
+  Buffer<float> incoming(worlds), absorbed(n);
   sim::StepOptions gpu{.heat = {ambient.span(), direction.span(), report.span(), model}};
   current.upload(input);
   motion.upload(rows);
@@ -139,6 +148,13 @@ void check_heat(int worlds, bool continuous, bool flow = false, bool active = fa
     gpu.heat.effort = command.span();
     gpu.heat.active_cost = spent.span();
   }
+  if (sunlight) {
+    incoming.upload(solar);
+    cpu.heat.solar = solar;
+    cpu.heat.solar_gain = gain;
+    gpu.heat.solar = incoming.span();
+    gpu.heat.solar_gain = absorbed.span();
+  }
   if (continuous) {
     cpu.continuous = {pose, result};
     gpu.continuous = {before.span(), after.span()};
@@ -150,11 +166,18 @@ void check_heat(int worlds, bool continuous, bool flow = false, bool active = fa
                    work.span(), stream, gpu);
     check(report.read() == readings, "CPU and CUDA heat readings differ");
     if (active) check(spent.read() == cost, "CPU and CUDA active fuel costs differ");
+    if (sunlight) check(absorbed.read() == gain, "CPU and CUDA absorbed solar heat differ");
     if (t == 0) {
       check(readings[1] == .5f && readings[6] == 3.625f, "wind did not flow around an isolated obstacle");
       if (active) {
         check(cost[0] == 0.625f * model.max_active && cost[1] == 0.f, "wrong heating effort or dead slot");
         check(readings[6 * sim::kHeatWidth + 2] == readings[7 * sim::kHeatWidth + 2], "slot bias in shared air");
+      }
+      if (sunlight) {
+        check(gain[0] == .75f && gain[1] == 0.f, "wrong daylight or dead body absorption");
+        check(gain[2] == .375f && readings[2 * sim::kHeatWidth + 6] == 0.f, "wrong solar heat in water");
+        check(gain[6] == .75f && gain[7] == gain[6], "shared occupants saw different light");
+        check(gain[8] == 0.f && gain[10] == 0.f && gain[12] == 0.f, "night or invalid solar load admitted heat");
       }
     }
     check(next.read() == expected, "CPU and CUDA thermal states differ");
@@ -319,6 +342,7 @@ int main() {
     check_heat(3, true, true);
     check_heat(129, true);
     check_heat(129, true, false, true);
+    check_heat(129, true, false, true, true);
     check_capsules();
     run(false, 0);
     run(false, 3);
